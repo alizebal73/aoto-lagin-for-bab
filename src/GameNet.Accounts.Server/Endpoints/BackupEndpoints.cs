@@ -127,6 +127,10 @@ public static class BackupEndpoints
         {
             return Results.BadRequest(new ApiError("backup_file_invalid", exception.Message));
         }
+        catch (System.Text.Json.JsonException)
+        {
+            return Results.BadRequest(new ApiError("backup_file_invalid", "ساختار فایل پشتیبان معتبر نیست."));
+        }
         catch (CryptographicException)
         {
             return Results.Unauthorized(new ApiError(
@@ -157,8 +161,7 @@ public static class BackupEndpoints
             System.Data.IsolationLevel.Serializable,
             cancellationToken);
 
-        var isEmpty = !await db.VaultStates.AnyAsync(cancellationToken)
-            && !await db.Accounts.AnyAsync(cancellationToken)
+        var isEmpty = !await db.Accounts.AnyAsync(cancellationToken)
             && !await db.Devices.AnyAsync(cancellationToken)
             && !await db.Assignments.AnyAsync(cancellationToken)
             && !await db.LauncherProfiles.AnyAsync(cancellationToken)
@@ -171,7 +174,19 @@ public static class BackupEndpoints
                 "برای جلوگیری از بازنویسی ناخواسته، بازیابی فقط روی دیتابیس خالی امکان‌پذیر است."));
         }
 
-        db.VaultStates.Add(snapshot.VaultState);
+        var currentVaultState = await db.VaultStates.SingleOrDefaultAsync(cancellationToken);
+        if (currentVaultState is null)
+        {
+            db.VaultStates.Add(snapshot.VaultState);
+        }
+        else
+        {
+            // The empty bootstrap vault is replaced with the original vault header from backup.
+            currentVaultState.HeaderJson = snapshot.VaultState.HeaderJson;
+            currentVaultState.CreatedAtUtc = snapshot.VaultState.CreatedAtUtc;
+            currentVaultState.UpdatedAtUtc = snapshot.VaultState.UpdatedAtUtc;
+        }
+
         db.Accounts.AddRange(snapshot.Accounts);
         db.Devices.AddRange(snapshot.Devices);
         db.Assignments.AddRange(snapshot.Assignments);
@@ -190,6 +205,9 @@ public static class BackupEndpoints
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+
+        // Restoring replaces the vault header; invalidate the bootstrap session immediately.
+        sessions.Lock(context.Request.Headers[AdminSessionHeader].ToString());
 
         return Results.Ok(new BackupOperationResponse(
             "restored",
