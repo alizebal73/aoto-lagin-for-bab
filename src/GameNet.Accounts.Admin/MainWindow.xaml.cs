@@ -261,6 +261,26 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (string.Equals(title, "کامپیوترها و کیس‌ها", StringComparison.Ordinal))
+        {
+            var devicesWindow = new DevicesWindow(_adminSessionToken!)
+            {
+                Owner = this
+            };
+            devicesWindow.ShowDialog();
+            return;
+        }
+
+        if (string.Equals(title, "تخصیص اکانت‌ها", StringComparison.Ordinal))
+        {
+            var assignmentsWindow = new AssignmentsWindow(_adminSessionToken!)
+            {
+                Owner = this
+            };
+            assignmentsWindow.ShowDialog();
+            return;
+        }
+
         if (!string.Equals(title, "داشبورد", StringComparison.Ordinal))
         {
             MessageBox.Show(
