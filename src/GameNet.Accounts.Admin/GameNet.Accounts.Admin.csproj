@@ -10,8 +10,5 @@
   <ItemGroup>
     <ProjectReference Include="..\GameNet.Accounts.Contracts\GameNet.Accounts.Contracts.csproj" />
     <ProjectReference Include="..\GameNet.Accounts.Security\GameNet.Accounts.Security.csproj" />
-      <None Include="..\..\scripts\read-authenticode-pin.ps1"
-          Link="scripts\read-authenticode-pin.ps1"
-          CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
+    </ItemGroup>
 </Project>

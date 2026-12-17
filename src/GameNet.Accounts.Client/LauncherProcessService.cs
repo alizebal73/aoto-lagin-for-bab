@@ -1,12 +1,11 @@
 using System.Diagnostics;
 using GameNet.Accounts.Contracts;
+using GameNet.Accounts.Security;
 
 namespace GameNet.Accounts.Client;
 
 public sealed class LauncherProcessService
 {
-    private static readonly TimeSpan SignatureCheckTimeout = TimeSpan.FromSeconds(20);
-
     public async Task StartAsync(ClientServiceItem service, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(service);
@@ -42,13 +41,17 @@ public sealed class LauncherProcessService
             throw new InvalidOperationException("اثر انگشت SHA-256 ناشر برای این لانچر تنظیم نشده است.");
         }
 
-        var scriptPath = Path.Combine(AppContext.BaseDirectory, "scripts", "verify-authenticode-pin.ps1");
-        if (!File.Exists(scriptPath))
+        // WinVerifyTrust uses cache-only verification and never requests Internet revocation data.
+        var verified = await Task.Run(
+            () => AuthenticodeVerifier.VerifySignerPin(executablePath, expectedPin),
+            cancellationToken);
+
+        if (!verified)
         {
-            throw new FileNotFoundException("اسکریپت بررسی امضای لانچر کنار کلاینت پیدا نشد.", scriptPath);
+            throw new InvalidOperationException(
+                "امضای لانچر با گواهی ناشر مورد تأیید مدیر مطابقت ندارد.");
         }
 
-        await VerifySignatureAsync(scriptPath, executablePath, expectedPin, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
 
         var startInfo = new ProcessStartInfo
@@ -59,70 +62,11 @@ public sealed class LauncherProcessService
             CreateNoWindow = false
         };
 
-        // No username, password, OTP or other credential is passed in the command line.
+        // No username, password, OTP, clipboard or command-line credential is used.
         using var process = Process.Start(startInfo);
         if (process is null)
         {
             throw new InvalidOperationException($"اجرای {service.DisplayName} توسط ویندوز آغاز نشد.");
-        }
-    }
-
-    private static async Task VerifySignatureAsync(
-        string scriptPath,
-        string executablePath,
-        string expectedPin,
-        CancellationToken cancellationToken)
-    {
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = "powershell.exe",
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-
-        startInfo.ArgumentList.Add("-NoProfile");
-        startInfo.ArgumentList.Add("-NonInteractive");
-        startInfo.ArgumentList.Add("-ExecutionPolicy");
-        startInfo.ArgumentList.Add("RemoteSigned");
-        startInfo.ArgumentList.Add("-File");
-        startInfo.ArgumentList.Add(scriptPath);
-        startInfo.ArgumentList.Add("-FilePath");
-        startInfo.ArgumentList.Add(executablePath);
-        startInfo.ArgumentList.Add("-ExpectedSha256");
-        startInfo.ArgumentList.Add(expectedPin);
-
-        using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("بررسی امضای دیجیتال لانچر شروع نشد.");
-
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(SignatureCheckTimeout);
-
-        try
-        {
-            var stdoutTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var stderrTask = process.StandardError.ReadToEndAsync(timeout.Token);
-            await process.WaitForExitAsync(timeout.Token);
-            var stdout = (await stdoutTask).Trim();
-            var stderr = (await stderrTask).Trim();
-
-            if (process.ExitCode != 0 || !string.Equals(stdout, "VALID", StringComparison.Ordinal))
-            {
-                throw new InvalidOperationException(
-                    string.IsNullOrWhiteSpace(stderr)
-                        ? "امضای دیجیتال لانچر معتبر نیست یا با ناشر تأییدشده مدیر تطبیق ندارد."
-                        : $"لانچر تأیید نشد: {stderr}");
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            try
-            {
-                if (!process.HasExited) process.Kill(entireProcessTree: true);
-            }
-            catch (InvalidOperationException) { }
-            throw;
         }
     }
 }

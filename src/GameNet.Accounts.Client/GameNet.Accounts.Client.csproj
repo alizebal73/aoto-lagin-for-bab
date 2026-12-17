@@ -12,8 +12,5 @@
     <ProjectReference Include="..\GameNet.Accounts.Security\GameNet.Accounts.Security.csproj" />
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
       <PackageReference Include="System.Security.Cryptography.ProtectedData" />
-      <None Include="..\..\scripts\verify-authenticode-pin.ps1"
-          Link="scripts\verify-authenticode-pin.ps1"
-          CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
+    </ItemGroup>
 </Project>

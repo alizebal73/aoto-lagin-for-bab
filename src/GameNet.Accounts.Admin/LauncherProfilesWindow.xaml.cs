@@ -1,10 +1,11 @@
-using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Windows;
 using System.Windows.Controls;
-using Microsoft.Win32;
 using GameNet.Accounts.Contracts;
+using GameNet.Accounts.Security;
+using System.Security.Cryptography;
+using System.ComponentModel;
 
 namespace GameNet.Accounts.Admin;
 
@@ -88,62 +89,21 @@ public partial class LauncherProfilesWindow : Window
             return;
         }
 
-        var scriptPath = Path.Combine(AppContext.BaseDirectory, "scripts", "read-authenticode-pin.ps1");
-        if (!File.Exists(scriptPath))
-        {
-            StatusText.Text = "اسکریپت بررسی امضای ویندوز کنار برنامه پیدا نشد.";
-            return;
-        }
-
-        StatusText.Text = "در حال بررسی امضای Authenticode...";
+        StatusText.Text = "در حال بررسی آفلاین امضای Authenticode...";
         try
         {
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            };
-            startInfo.ArgumentList.Add("-NoProfile");
-            startInfo.ArgumentList.Add("-NonInteractive");
-            startInfo.ArgumentList.Add("-ExecutionPolicy");
-            startInfo.ArgumentList.Add("RemoteSigned");
-            startInfo.ArgumentList.Add("-File");
-            startInfo.ArgumentList.Add(scriptPath);
-            startInfo.ArgumentList.Add("-FilePath");
-            startInfo.ArgumentList.Add(path);
-
-            using var process = Process.Start(startInfo)
-                ?? throw new InvalidOperationException("PowerShell process could not start.");
-
-            var stdoutTask = process.StandardOutput.ReadToEndAsync();
-            var stderrTask = process.StandardError.ReadToEndAsync();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            await process.WaitForExitAsync(timeout.Token);
-            var stdout = (await stdoutTask).Trim();
-            var stderr = (await stderrTask).Trim();
-
-            if (process.ExitCode != 0 || stdout.Length != 64 || !stdout.All(Uri.IsHexDigit))
-            {
-                StatusText.Text = string.IsNullOrWhiteSpace(stderr)
-                    ? "امضای معتبر ناشر پیدا نشد."
-                    : $"امضای فایل معتبر نیست: {stderr}";
-                return;
-            }
-
-            SignerPinBox.Text = stdout.ToUpperInvariant();
-            StatusText.Text = "امضای معتبر خوانده شد. این فایل روی کیس‌ها باید با همین گواهی امضا شده باشد.";
-        }
-        catch (OperationCanceledException)
-        {
-            StatusText.Text = "زمان بررسی امضای فایل تمام شد.";
+            var pin = await Task.Run(() => AuthenticodeVerifier.GetSignerCertificateSha256(path));
+            SignerPinBox.Text = pin;
+            StatusText.Text = "امضای معتبر ویندوز تأیید شد. SHA-256 گواهی ناشر ثبت شد.";
         }
         catch (Exception exception) when (
-            exception is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            exception is IOException
+                or InvalidOperationException
+                or Win32Exception
+                or CryptographicException
+                or PlatformNotSupportedException)
         {
-            StatusText.Text = $"بررسی امضا انجام نشد: {exception.Message}";
+            StatusText.Text = $"امضای فایل تأیید نشد: {exception.Message}";
         }
     }
 
