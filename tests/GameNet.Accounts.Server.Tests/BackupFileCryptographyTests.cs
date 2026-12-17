@@ -18,7 +18,9 @@ public sealed class BackupFileCryptographyTests
         var backup = BackupFileCryptography.Protect(original, StrongPassword);
         var restored = BackupFileCryptography.Unprotect<TestPayload>(backup, StrongPassword);
 
-        Assert.Equal(original, restored);
+        Assert.Equal(original.Name, restored.Name);
+        Assert.Equal(original.Count, restored.Count);
+        Assert.Equal(original.Services, restored.Services);
     }
 
     [Fact]
