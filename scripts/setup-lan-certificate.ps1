@@ -28,6 +28,7 @@ $certificateParams = @{
         "2.5.29.37={text}1.3.6.1.5.5.7.3.1"
     )
     KeyAlgorithm = "RSA"
+    Provider = "Microsoft Software Key Storage Provider"
     KeyLength = 3072
     HashAlgorithm = "SHA256"
     KeyExportPolicy = "NonExportable"
@@ -37,6 +38,32 @@ $certificateParams = @{
     FriendlyName = "GameNet Accounts LAN API"
 }
 $certificate = New-SelfSignedCertificate @certificateParams
+
+# The scheduled server process runs as LocalSystem. Grant it read-only access
+# to the non-exportable machine private key so Kestrel can load the certificate.
+$rsaPrivateKey = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($certificate)
+try {
+    if ($rsaPrivateKey -isnot [System.Security.Cryptography.RSACng]) {
+        throw "The generated certificate did not use the expected CNG key provider."
+    }
+
+    $privateKeyPath = Join-Path (Join-Path $env:ProgramData "Microsoft\Crypto\Keys") $rsaPrivateKey.Key.UniqueName
+    if (-not (Test-Path -LiteralPath $privateKeyPath -PathType Leaf)) {
+        throw "The certificate private-key file was not found in the machine CNG key store."
+    }
+
+    $privateKeyAcl = Get-Acl -LiteralPath $privateKeyPath
+    $systemReadRule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+        "NT AUTHORITY\SYSTEM",
+        [System.Security.AccessControl.FileSystemRights]::Read,
+        [System.Security.AccessControl.AccessControlType]::Allow
+    )
+    $privateKeyAcl.SetAccessRule($systemReadRule)
+    Set-Acl -LiteralPath $privateKeyPath -AclObject $privateKeyAcl
+}
+finally {
+    if ($null -ne $rsaPrivateKey) { $rsaPrivateKey.Dispose() }
+}
 
 $certificateDirectory = Join-Path $env:ProgramData "GameNet\Certificates"
 New-Item -ItemType Directory -Path $certificateDirectory -Force | Out-Null
