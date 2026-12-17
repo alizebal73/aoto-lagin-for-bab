@@ -150,6 +150,7 @@ Host=127.0.0.1;Port=5432;Database=gamenet_accounts;Username=<db-user>;Password=<
 - [نقشه راه](docs/ROADMAP.md)
 - [وضعیت پیاده‌سازی](docs/IMPLEMENTATION-STATUS.md)
 - [سخت‌سازی کیس مشتری و Kiosk](docs/CLIENT-LOCKDOWN.md)
+- [راهنمای استقرار آزمایشی](docs/DEPLOYMENT.md)
 - [تشخیص امن فرم ورود لانچر](docs/LAUNCHER-LOGIN-INSPECTION.md)
 
 اطلاعات واقعی حساب‌ها، کلیدها، گواهی‌ها، دیتابیس و نسخه‌های پشتیبان نباید وارد GitHub شوند.
