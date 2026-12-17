@@ -149,5 +149,6 @@ Host=127.0.0.1;Port=5432;Database=gamenet_accounts;Username=<db-user>;Password=<
 - [قالب گاوصندوق](docs/VAULT-FORMAT.md)
 - [نقشه راه](docs/ROADMAP.md)
 - [وضعیت پیاده‌سازی](docs/IMPLEMENTATION-STATUS.md)
+- [سخت‌سازی کیس مشتری و Kiosk](docs/CLIENT-LOCKDOWN.md)
 
 اطلاعات واقعی حساب‌ها، کلیدها، گواهی‌ها، دیتابیس و نسخه‌های پشتیبان نباید وارد GitHub شوند.
