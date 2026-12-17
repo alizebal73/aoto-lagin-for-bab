@@ -98,6 +98,7 @@ public partial class LauncherProfilesWindow : Window
         }
         catch (Exception exception) when (
             exception is IOException
+                or UnauthorizedAccessException
                 or InvalidOperationException
                 or Win32Exception
                 or CryptographicException
