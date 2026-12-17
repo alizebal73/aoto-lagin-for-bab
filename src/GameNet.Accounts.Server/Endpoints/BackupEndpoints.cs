@@ -37,6 +37,10 @@ public static class BackupEndpoints
         if (dbFactory is null) return DatabaseNotConfigured();
 
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        await using var snapshotTransaction = await db.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.RepeatableRead,
+            cancellationToken);
+
         var vaultState = await db.VaultStates.AsNoTracking().SingleOrDefaultAsync(cancellationToken);
         if (vaultState is null)
         {
@@ -61,6 +65,8 @@ public static class BackupEndpoints
             Assignments: assignments,
             LauncherProfiles: launcherProfiles,
             AuditEvents: auditEvents);
+
+        await snapshotTransaction.CommitAsync(cancellationToken);
 
         byte[] backup;
         try
