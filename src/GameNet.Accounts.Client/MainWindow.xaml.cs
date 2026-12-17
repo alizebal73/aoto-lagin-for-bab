@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Closed += (_, _) => _launcherProcessService.Dispose();
         Loaded += async (_, _) => await InitializeClientAsync();
         Closed += (_, _) =>
         {
