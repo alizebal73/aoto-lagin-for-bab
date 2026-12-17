@@ -1,0 +1,56 @@
+using GameNet.Accounts.Server.Data.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace GameNet.Accounts.Server.Data;
+
+public sealed class GameNetDbContext(DbContextOptions<GameNetDbContext> options)
+    : DbContext(options)
+{
+    public DbSet<ManagedAccount> Accounts => Set<ManagedAccount>();
+    public DbSet<ManagedDevice> Devices => Set<ManagedDevice>();
+    public DbSet<AccountAssignment> Assignments => Set<AccountAssignment>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ManagedAccount>(entity =>
+        {
+            entity.ToTable("managed_accounts");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.ServiceId).HasMaxLength(80).IsRequired();
+            entity.Property(item => item.DisplayName).HasMaxLength(80).IsRequired();
+            entity.Property(item => item.UserName).HasMaxLength(254).IsRequired();
+            entity.Property(item => item.EncryptedCredentials).HasColumnType("bytea").IsRequired();
+            entity.Property(item => item.SecretKeyVersion).IsRequired();
+            entity.HasIndex(item => new { item.ServiceId, item.DisplayName }).IsUnique();
+            entity.HasIndex(item => item.RecoveryMailboxAccountId);
+        });
+
+        modelBuilder.Entity<ManagedDevice>(entity =>
+        {
+            entity.ToTable("managed_devices");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.StationCode).HasMaxLength(32).IsRequired();
+            entity.Property(item => item.DisplayName).HasMaxLength(80).IsRequired();
+            entity.Property(item => item.DeviceCertificateThumbprint).HasMaxLength(128).IsRequired();
+            entity.HasIndex(item => item.StationCode).IsUnique();
+            entity.HasIndex(item => item.DeviceCertificateThumbprint).IsUnique();
+        });
+
+        modelBuilder.Entity<AccountAssignment>(entity =>
+        {
+            entity.ToTable("account_assignments");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.ServiceId).HasMaxLength(80).IsRequired();
+            entity.HasIndex(item => new { item.DeviceId, item.ServiceId }).IsUnique();
+            entity.HasIndex(item => item.AccountId);
+            entity.HasOne<ManagedDevice>()
+                .WithMany()
+                .HasForeignKey(item => item.DeviceId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<ManagedAccount>()
+                .WithMany()
+                .HasForeignKey(item => item.AccountId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+}

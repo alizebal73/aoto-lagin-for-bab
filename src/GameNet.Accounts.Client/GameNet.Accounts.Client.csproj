@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>GameNet.Accounts.Client</RootNamespace>
+    <AssemblyName>GameNet.Accounts.Client</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GameNet.Accounts.Contracts\GameNet.Accounts.Contracts.csproj" />
+  </ItemGroup>
+</Project>
