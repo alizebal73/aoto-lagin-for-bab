@@ -251,6 +251,16 @@ public partial class MainWindow : Window
         }
 
         PageTitle.Text = title;
+        if (string.Equals(title, "مدیریت اکانت‌ها", StringComparison.Ordinal))
+        {
+            var accountsWindow = new AccountsWindow(_adminSessionToken!)
+            {
+                Owner = this
+            };
+            accountsWindow.ShowDialog();
+            return;
+        }
+
         if (!string.Equals(title, "داشبورد", StringComparison.Ordinal))
         {
             MessageBox.Show(

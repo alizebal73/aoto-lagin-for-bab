@@ -372,9 +372,9 @@ static bool IsLoopback(HttpContext context)
         || (address.IsIPv4MappedToIPv6 && IPAddress.IsLoopback(address.MapToIPv4()));
 }
 
+static IResult UnauthorizedResult(ApiError error) =>
+    Results.Json(error, statusCode: StatusCodes.Status401Unauthorized);
+
 public partial class Program
 {
 }
-
-static IResult UnauthorizedResult(ApiError error) =>
-    Results.Json(error, statusCode: StatusCodes.Status401Unauthorized);
