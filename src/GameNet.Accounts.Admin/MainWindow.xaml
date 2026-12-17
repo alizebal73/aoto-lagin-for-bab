@@ -36,8 +36,8 @@
                 </StackPanel>
                 <Border DockPanel.Dock="Bottom" Background="#202B3D" CornerRadius="10" Padding="10">
                     <StackPanel>
-                        <TextBlock Text="نسخه اولیه ۰٫۱" FontWeight="SemiBold" />
-                        <TextBlock Text="اجرای محلی روی کیس مدیر" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
+                        <TextBlock Text="نسخه توسعه‌ای ۰٫۱" FontWeight="SemiBold" />
+                        <TextBlock Text="مدیریت محلی روی کیس مدیر" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
                     </StackPanel>
                 </Border>
             </DockPanel>
@@ -59,12 +59,20 @@
                     <TextBlock x:Name="PageTitle" Text="داشبورد" FontSize="27" FontWeight="SemiBold" />
                     <TextBlock Text="مدیریت متمرکز حساب‌ها و کامپیوترهای گیم‌نت" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0" />
                 </StackPanel>
-                <Border Grid.Column="1" Background="{StaticResource CardBackground}" CornerRadius="10" Padding="14,9" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="ServerStatusDot" Width="9" Height="9" Fill="#E0A64B" Margin="0,0,9,0" VerticalAlignment="Center" />
-                        <TextBlock x:Name="ServerStatusText" Text="در حال بررسی سرور..." VerticalAlignment="Center" />
-                    </StackPanel>
-                </Border>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{StaticResource CardBackground}" CornerRadius="10" Padding="14,9" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="ServerStatusDot" Width="9" Height="9" Fill="#E0A64B" Margin="0,0,9,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="ServerStatusText" Text="در حال بررسی سرور..." VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                    <Button x:Name="OpenVaultButton" Content="بازکردن گاوصندوق" Click="OpenVault_Click"
+                            IsEnabled="False" Background="#354665" />
+                    <Button x:Name="ChangePasswordButton" Content="تغییر رمز" Click="ChangePassword_Click"
+                            IsEnabled="False" />
+                    <Button x:Name="LockVaultButton" Content="قفل" Click="LockVault_Click"
+                            IsEnabled="False" Background="#633F4A" />
+                </StackPanel>
             </Grid>
 
             <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,22">
@@ -72,14 +80,14 @@
                     <StackPanel>
                         <TextBlock Text="اکانت‌های ثبت‌شده" Foreground="{StaticResource MutedBrush}" />
                         <TextBlock Text="۰" FontSize="31" FontWeight="SemiBold" Margin="0,8,0,0" />
-                        <TextBlock Text="پس از اتصال دیتابیس نمایش داده می‌شود" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Text="پس از تکمیل مدیریت حساب‌ها نمایش داده می‌شود" FontSize="10" Foreground="{StaticResource MutedBrush}" />
                     </StackPanel>
                 </Border>
                 <Border Background="{StaticResource CardBackground}" CornerRadius="13" Padding="18" Margin="5,0">
                     <StackPanel>
                         <TextBlock Text="کامپیوترهای ثبت‌شده" Foreground="{StaticResource MutedBrush}" />
                         <TextBlock Text="۰" FontSize="31" FontWeight="SemiBold" Margin="0,8,0,0" />
-                        <TextBlock Text="هویت دستگاه، نه صرفاً MAC یا IP" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Text="هر کامپیوتر با هویت رمزنگاری‌شده ثبت می‌شود" FontSize="10" Foreground="{StaticResource MutedBrush}" />
                     </StackPanel>
                 </Border>
                 <Border Background="{StaticResource CardBackground}" CornerRadius="13" Padding="18" Margin="10,0,0,0">
@@ -93,14 +101,15 @@
 
             <Border Grid.Row="2" Background="{StaticResource PanelBackground}" CornerRadius="16" Padding="24">
                 <StackPanel VerticalAlignment="Top">
-                    <TextBlock Text="زیرساخت اولیه آماده توسعه است" FontSize="20" FontWeight="SemiBold" />
-                    <TextBlock Text="در این مرحله پوسته برنامه مدیر، کاتالوگ سرویس‌ها، قراردادهای مشترک و مدل اولیه دیتابیس ایجاد شده‌اند."
+                    <TextBlock Text="گاوصندوق رمزگذاری‌شده" FontSize="20" FontWeight="SemiBold" />
+                    <TextBlock x:Name="VaultSummaryText"
+                               Text="پس از اتصال PostgreSQL، گاوصندوق را ایجاد یا باز کن."
                                Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,22" />
-                    <TextBlock Text="مرحله بعدی" FontWeight="SemiBold" FontSize="15" />
-                    <TextBlock Text="راه‌اندازی دیتابیس، ورود امن مدیر و فرم ثبت اکانت با ذخیره‌سازی رمزگذاری‌شده"
+                    <TextBlock Text="مرحله فعلی" FontWeight="SemiBold" FontSize="15" />
+                    <TextBlock Text="ذخیره سربرگ رمزگذاری‌شده، بازکردن با رمز اصلی، قفل خودکار پنج‌دقیقه‌ای و تغییر رمز اصلی."
                                Foreground="{StaticResource MutedBrush}" Margin="0,7,0,0" TextWrapping="Wrap" />
                     <Border Background="#263650" CornerRadius="10" Padding="14" Margin="0,22,0,0">
-                        <TextBlock Text="امنیت: تا زمان فعال‌شدن احراز هویت مدیر و گاوصندوق رمزگذاری‌شده، هیچ API برای ثبت یا تحویل رمز فعال نیست."
+                        <TextBlock Text="این نسخه هنوز برای اکانت واقعی آماده نیست. احراز هویت ویندوز، DPAPI، پشتیبان‌گیری و مدیریت حساب‌ها در مراحل بعد تکمیل می‌شوند."
                                    Foreground="#C8D4F5" TextWrapping="Wrap" />
                     </Border>
                 </StackPanel>

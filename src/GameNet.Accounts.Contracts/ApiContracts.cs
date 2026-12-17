@@ -2,7 +2,8 @@ namespace GameNet.Accounts.Contracts;
 
 public sealed record VaultStatusResponse(
     bool IsInitialized,
-    bool IsUnlocked);
+    bool IsUnlocked,
+    string? AdminSessionToken = null);
 
 public sealed record VaultSetupRequest(
     string MasterPassword);

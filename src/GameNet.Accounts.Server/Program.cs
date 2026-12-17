@@ -5,6 +5,7 @@ using GameNet.Accounts.Security;
 using GameNet.Accounts.Server.Data;
 using GameNet.Accounts.Server.Data.Entities;
 using GameNet.Accounts.Server.Services;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,8 +20,20 @@ if (!string.IsNullOrWhiteSpace(connectionString))
 
 builder.Services.AddSingleton<VaultSessionManager>();
 builder.Services.AddHostedService<VaultIdleLockService>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("vault-unlock", limiter =>
+    {
+        limiter.PermitLimit = 5;
+        limiter.Window = TimeSpan.FromMinutes(15);
+        limiter.QueueLimit = 0;
+        limiter.AutoReplenishment = true;
+    });
+});
 
 var app = builder.Build();
+app.UseRateLimiter();
 
 var dbFactory = app.Services.GetService<IDbContextFactory<GameNetDbContext>>();
 if (dbFactory is not null)
@@ -154,10 +167,13 @@ app.MapPost("/api/v1/admin/vault/setup", async (
         });
 
         await db.SaveChangesAsync();
-        sessions.Replace(newSession);
+        var adminToken = sessions.Replace(newSession);
         newSession = null;
 
-        return Results.Ok(new VaultStatusResponse(IsInitialized: true, IsUnlocked: true));
+        return Results.Ok(new VaultStatusResponse(
+            IsInitialized: true,
+            IsUnlocked: true,
+            AdminSessionToken: adminToken));
     }
     catch (ArgumentException)
     {
@@ -167,13 +183,20 @@ app.MapPost("/api/v1/admin/vault/setup", async (
     }
     catch (DbUpdateException)
     {
-        return Results.Conflict(new ApiError("vault_already_initialized", "گاوصندوق قبلاً ساخته شده است."));
+        if (await db.VaultStates.AnyAsync(item => item.Id == 1))
+        {
+            return Results.Conflict(new ApiError("vault_already_initialized", "گاوصندوق قبلاً ساخته شده است."));
+        }
+
+        return Results.Json(
+            new ApiError("database_write_failed", "ذخیره اطلاعات گاوصندوق در پایگاه داده انجام نشد."),
+            statusCode: StatusCodes.Status503ServiceUnavailable);
     }
     finally
     {
         newSession?.Dispose();
     }
-});
+}).RequireRateLimiting("vault-unlock");
 
 app.MapPost("/api/v1/admin/vault/unlock", async (
     VaultUnlockRequest request,
@@ -214,8 +237,11 @@ app.MapPost("/api/v1/admin/vault/unlock", async (
                 statusCode: StatusCodes.Status500InternalServerError);
         }
 
-        sessions.Replace(VaultFactory.Unlock(header, request.MasterPassword.AsSpan()));
-        return Results.Ok(new VaultStatusResponse(IsInitialized: true, IsUnlocked: true));
+        var adminToken = sessions.Replace(VaultFactory.Unlock(header, request.MasterPassword.AsSpan()));
+        return Results.Ok(new VaultStatusResponse(
+            IsInitialized: true,
+            IsUnlocked: true,
+            AdminSessionToken: adminToken));
     }
     catch (VaultUnlockException)
     {
@@ -235,7 +261,7 @@ app.MapPost("/api/v1/admin/vault/unlock", async (
             title: "Vault metadata is invalid.",
             statusCode: StatusCodes.Status500InternalServerError);
     }
-});
+}).RequireRateLimiting("vault-unlock");
 
 app.MapPost("/api/v1/admin/vault/lock", (
     HttpContext context,
@@ -246,7 +272,12 @@ app.MapPost("/api/v1/admin/vault/lock", (
         return Results.NotFound();
     }
 
-    sessions.Lock();
+    var adminToken = context.Request.Headers["X-GameNet-Admin-Session"].ToString();
+    if (!sessions.TryLock(adminToken))
+    {
+        return Results.Unauthorized(new ApiError("admin_session_invalid", "نشست مدیریت معتبر نیست یا منقضی شده است."));
+    }
+
     return Results.Ok(new VaultStatusResponse(IsInitialized: true, IsUnlocked: false));
 });
 
@@ -261,10 +292,11 @@ app.MapPost("/api/v1/admin/vault/change-password", async (
         return Results.NotFound();
     }
 
-    var activeSession = sessions.Acquire();
+    var adminToken = context.Request.Headers["X-GameNet-Admin-Session"].ToString();
+    var activeSession = sessions.Acquire(adminToken);
     if (activeSession is null)
     {
-        return Results.Unauthorized(new ApiError("vault_locked", "ابتدا گاوصندوق را باز کن."));
+        return Results.Unauthorized(new ApiError("admin_session_invalid", "نشست مدیریت معتبر نیست یا منقضی شده است."));
     }
 
     var factory = services.GetService<IDbContextFactory<GameNetDbContext>>();

@@ -1,16 +1,19 @@
+using System.Security.Cryptography;
+using System.Text;
 using GameNet.Accounts.Security;
 
 namespace GameNet.Accounts.Server.Services;
 
 /// <summary>
-/// Owns the currently unlocked vault key in server memory and applies an idle lock.
-/// The manager never persists plaintext key material.
+/// Owns the vault key in server memory and issues a short-lived, in-memory admin capability.
+/// The capability is rotated whenever the vault is opened and cleared when locked or idle.
 /// </summary>
 public sealed class VaultSessionManager : IDisposable
 {
     private static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(5);
     private readonly object _sync = new();
     private VaultSession? _session;
+    private byte[]? _adminTokenHash;
     private DateTimeOffset? _lastActivityUtc;
 
     public bool IsUnlocked
@@ -25,27 +28,38 @@ public sealed class VaultSessionManager : IDisposable
         }
     }
 
-    public void Replace(VaultSession newSession)
+    public string Replace(VaultSession newSession)
     {
         ArgumentNullException.ThrowIfNull(newSession);
 
         lock (_sync)
         {
             _session?.Dispose();
+            ClearAdminTokenCore();
+
             _session = newSession;
             _lastActivityUtc = DateTimeOffset.UtcNow;
+
+            var tokenBytes = RandomNumberGenerator.GetBytes(32);
+            try
+            {
+                var token = Convert.ToBase64String(tokenBytes);
+                _adminTokenHash = SHA256.HashData(tokenBytes);
+                return token;
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(tokenBytes);
+            }
         }
     }
 
-    /// <summary>
-    /// Returns the active session and renews its idle window for an authenticated local operation.
-    /// </summary>
-    public VaultSession? Acquire()
+    public VaultSession? Acquire(string? adminToken)
     {
         lock (_sync)
         {
             LockIfIdleCore(DateTimeOffset.UtcNow);
-            if (_session is null)
+            if (!ValidateAdminTokenCore(adminToken))
             {
                 return null;
             }
@@ -55,13 +69,26 @@ public sealed class VaultSessionManager : IDisposable
         }
     }
 
+    public bool TryLock(string? adminToken)
+    {
+        lock (_sync)
+        {
+            LockIfIdleCore(DateTimeOffset.UtcNow);
+            if (!ValidateAdminTokenCore(adminToken))
+            {
+                return false;
+            }
+
+            LockCore();
+            return true;
+        }
+    }
+
     public void Lock()
     {
         lock (_sync)
         {
-            _session?.Dispose();
-            _session = null;
-            _lastActivityUtc = null;
+            LockCore();
         }
     }
 
@@ -70,6 +97,45 @@ public sealed class VaultSessionManager : IDisposable
         lock (_sync)
         {
             LockIfIdleCore(DateTimeOffset.UtcNow);
+        }
+    }
+
+    private bool ValidateAdminTokenCore(string? token)
+    {
+        if (_session is null || _adminTokenHash is null || string.IsNullOrWhiteSpace(token))
+        {
+            return false;
+        }
+
+        byte[]? candidate = null;
+        byte[]? candidateHash = null;
+
+        try
+        {
+            candidate = Convert.FromBase64String(token);
+            if (candidate.Length != 32)
+            {
+                return false;
+            }
+
+            candidateHash = SHA256.HashData(candidate);
+            return CryptographicOperations.FixedTimeEquals(_adminTokenHash, candidateHash);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+        finally
+        {
+            if (candidate is not null)
+            {
+                CryptographicOperations.ZeroMemory(candidate);
+            }
+
+            if (candidateHash is not null)
+            {
+                CryptographicOperations.ZeroMemory(candidateHash);
+            }
         }
     }
 
@@ -82,9 +148,24 @@ public sealed class VaultSessionManager : IDisposable
 
         if (now - _lastActivityUtc.Value >= IdleTimeout)
         {
-            _session.Dispose();
-            _session = null;
-            _lastActivityUtc = null;
+            LockCore();
+        }
+    }
+
+    private void LockCore()
+    {
+        _session?.Dispose();
+        _session = null;
+        _lastActivityUtc = null;
+        ClearAdminTokenCore();
+    }
+
+    private void ClearAdminTokenCore()
+    {
+        if (_adminTokenHash is not null)
+        {
+            CryptographicOperations.ZeroMemory(_adminTokenHash);
+            _adminTokenHash = null;
         }
     }
 
