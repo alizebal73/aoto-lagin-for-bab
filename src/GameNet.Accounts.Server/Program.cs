@@ -3,6 +3,7 @@ using System.Text.Json;
 using GameNet.Accounts.Contracts;
 using GameNet.Accounts.Security;
 using GameNet.Accounts.Server.Data;
+using GameNet.Accounts.Server.Endpoints;
 using GameNet.Accounts.Server.Data.Entities;
 using GameNet.Accounts.Server.Services;
 using Microsoft.AspNetCore.RateLimiting;
@@ -96,6 +97,8 @@ app.MapGet("/api/v1/catalog/services", () =>
 
 // These management endpoints are intentionally loopback-only.
 // Client PCs will later use a separate authenticated LAN API with TLS and device identity.
+app.MapAccountEndpoints();
+
 app.MapGet("/api/v1/admin/vault/status", async (
     HttpContext context,
     IServiceProvider services,
@@ -245,7 +248,7 @@ app.MapPost("/api/v1/admin/vault/unlock", async (
     }
     catch (VaultUnlockException)
     {
-        return Results.Unauthorized(new ApiError(
+        return UnauthorizedResult(new ApiError(
             "vault_unlock_failed",
             "رمز اصلی اشتباه است یا اطلاعات گاوصندوق دست‌کاری شده است."));
     }
@@ -275,7 +278,7 @@ app.MapPost("/api/v1/admin/vault/lock", (
     var adminToken = context.Request.Headers["X-GameNet-Admin-Session"].ToString();
     if (!sessions.TryLock(adminToken))
     {
-        return Results.Unauthorized(new ApiError("admin_session_invalid", "نشست مدیریت معتبر نیست یا منقضی شده است."));
+        return UnauthorizedResult(new ApiError("admin_session_invalid", "نشست مدیریت معتبر نیست یا منقضی شده است."));
     }
 
     return Results.Ok(new VaultStatusResponse(IsInitialized: true, IsUnlocked: false));
@@ -296,7 +299,7 @@ app.MapPost("/api/v1/admin/vault/change-password", async (
     var activeSession = sessions.Acquire(adminToken);
     if (activeSession is null)
     {
-        return Results.Unauthorized(new ApiError("admin_session_invalid", "نشست مدیریت معتبر نیست یا منقضی شده است."));
+        return UnauthorizedResult(new ApiError("admin_session_invalid", "نشست مدیریت معتبر نیست یا منقضی شده است."));
     }
 
     var factory = services.GetService<IDbContextFactory<GameNetDbContext>>();
@@ -337,7 +340,7 @@ app.MapPost("/api/v1/admin/vault/change-password", async (
     }
     catch (VaultUnlockException)
     {
-        return Results.Unauthorized(new ApiError(
+        return UnauthorizedResult(new ApiError(
             "current_password_invalid",
             "رمز اصلی فعلی درست نیست."));
     }
@@ -372,3 +375,6 @@ static bool IsLoopback(HttpContext context)
 public partial class Program
 {
 }
+
+static IResult UnauthorizedResult(ApiError error) =>
+    Results.Json(error, statusCode: StatusCodes.Status401Unauthorized);

@@ -8,15 +8,16 @@ internal static class Argon2idKeyDeriver
 {
     internal const int KeySizeBytes = 32;
     internal const int SaltSizeBytes = 16;
+    internal const int MaximumPasswordLength = 1024;
 
     internal static byte[] Derive(
         ReadOnlySpan<char> password,
         ReadOnlySpan<byte> salt,
         Argon2idProfile profile)
     {
-        if (password.IsEmpty)
+        if (password.IsEmpty || password.Length > MaximumPasswordLength)
         {
-            throw new ArgumentException("Password cannot be empty.", nameof(password));
+            throw new ArgumentException("Password length is outside the allowed range.", nameof(password));
         }
 
         if (salt.Length != SaltSizeBytes)

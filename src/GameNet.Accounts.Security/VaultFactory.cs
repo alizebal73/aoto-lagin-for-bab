@@ -44,7 +44,8 @@ public static class VaultFactory
         ArgumentNullException.ThrowIfNull(header);
         ValidateHeader(header);
 
-        if (masterPassword.IsEmpty)
+        if (masterPassword.Length < 14
+            || masterPassword.Length > Argon2idKeyDeriver.MaximumPasswordLength)
         {
             throw new VaultUnlockException();
         }
@@ -187,12 +188,13 @@ public static class VaultFactory
             throw new InvalidDataException("Unsupported vault format or key derivation function.");
         }
 
-        if (string.IsNullOrWhiteSpace(header.Salt)
-            || string.IsNullOrWhiteSpace(header.Nonce)
-            || string.IsNullOrWhiteSpace(header.WrappedVaultKey)
-            || string.IsNullOrWhiteSpace(header.Tag))
+        // Check encoded lengths before Base64 decoding to prevent oversized header allocations.
+        if (header.Salt?.Length != 24
+            || header.Nonce?.Length != 16
+            || header.WrappedVaultKey?.Length != 44
+            || header.Tag?.Length != 24)
         {
-            throw new InvalidDataException("Vault header is incomplete.");
+            throw new InvalidDataException("Vault header is incomplete or contains oversized fields.");
         }
 
         var profile = new Argon2idProfile(
@@ -235,9 +237,9 @@ public static class VaultFactory
 
     private static void ValidateMasterPassword(ReadOnlySpan<char> password)
     {
-        if (password.Length < 14 || password.Length > 1024)
+        if (password.Length < 14 || password.Length > Argon2idKeyDeriver.MaximumPasswordLength)
         {
-            throw new ArgumentException("رمز اصلی باید حداقل ۱۴ نویسه داشته باشد.", nameof(password));
+            throw new ArgumentException("رمز اصلی باید بین ۱۴ تا ۱۰۲۴ نویسه داشته باشد.", nameof(password));
         }
 
         var hasNonWhitespace = false;

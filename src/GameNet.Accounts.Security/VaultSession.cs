@@ -12,6 +12,8 @@ public sealed class VaultSession : IDisposable
     private const int CurrentPayloadVersion = 1;
     private const int NonceSizeBytes = 12;
     private const int TagSizeBytes = 16;
+    private const int MaximumPayloadBytes = 64 * 1024;
+    private const int MaximumBase64CiphertextChars = ((MaximumPayloadBytes + 2) / 3) * 4;
     private static readonly byte[] PayloadAadPrefix =
         Encoding.UTF8.GetBytes("GameNet.Accounts|SecretPayload|");
     private readonly object _sync = new();
@@ -31,6 +33,10 @@ public sealed class VaultSession : IDisposable
     public EncryptedPayload Encrypt(ReadOnlySpan<byte> plaintext, string purpose)
     {
         ValidatePurpose(purpose);
+        if (plaintext.Length > MaximumPayloadBytes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(plaintext), "Vault payload exceeds the allowed size.");
+        }
 
         lock (_sync)
         {
@@ -71,6 +77,14 @@ public sealed class VaultSession : IDisposable
             throw new InvalidDataException("Unsupported encrypted payload version.");
         }
 
+        if (payload.Nonce?.Length != 16
+            || payload.Tag?.Length != 24
+            || payload.Ciphertext is null
+            || payload.Ciphertext.Length > MaximumBase64CiphertextChars)
+        {
+            throw new InvalidDataException("Encrypted payload has invalid or oversized fields.");
+        }
+
         byte[]? nonce = null;
         byte[]? ciphertext = null;
         byte[]? tag = null;
@@ -83,9 +97,11 @@ public sealed class VaultSession : IDisposable
             ciphertext = Convert.FromBase64String(payload.Ciphertext);
             tag = Convert.FromBase64String(payload.Tag);
 
-            if (nonce.Length != NonceSizeBytes || tag.Length != TagSizeBytes)
+            if (nonce.Length != NonceSizeBytes
+                || tag.Length != TagSizeBytes
+                || ciphertext.Length > MaximumPayloadBytes)
             {
-                throw new InvalidDataException("Encrypted payload contains invalid nonce or tag length.");
+                throw new InvalidDataException("Encrypted payload contains invalid nonce, tag or ciphertext length.");
             }
 
             plaintext = new byte[ciphertext.Length];
