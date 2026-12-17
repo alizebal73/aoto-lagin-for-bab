@@ -36,7 +36,10 @@ public sealed class GameNetDbContext(DbContextOptions<GameNetDbContext> options)
             entity.HasKey(item => item.Id);
             entity.Property(item => item.StationCode).HasMaxLength(32).IsRequired();
             entity.Property(item => item.DisplayName).HasMaxLength(80).IsRequired();
-            entity.Property(item => item.DeviceCertificateThumbprint).HasMaxLength(128).IsRequired();
+            entity.Property(item => item.StaticIpAddress).HasMaxLength(45);
+            entity.Property(item => item.DeviceCertificateThumbprint).HasMaxLength(128);
+            entity.Property(item => item.DevicePublicKey).HasColumnType("bytea");
+            entity.Property(item => item.EnrollmentTokenHash).HasColumnType("bytea");
             entity.HasIndex(item => item.StationCode).IsUnique();
             entity.HasIndex(item => item.DeviceCertificateThumbprint).IsUnique();
         });
@@ -46,8 +49,14 @@ public sealed class GameNetDbContext(DbContextOptions<GameNetDbContext> options)
             entity.ToTable("account_assignments");
             entity.HasKey(item => item.Id);
             entity.Property(item => item.ServiceId).HasMaxLength(80).IsRequired();
-            entity.HasIndex(item => new { item.DeviceId, item.ServiceId }).IsUnique();
-            entity.HasIndex(item => item.AccountId);
+            entity.HasIndex(item => new { item.DeviceId, item.ServiceId })
+                .IsUnique()
+                .HasFilter("\"IsEnabled\" = TRUE")
+                .HasDatabaseName("IX_account_assignments_Device_Service_Active");
+            entity.HasIndex(item => item.AccountId)
+                .IsUnique()
+                .HasFilter("\"IsEnabled\" = TRUE")
+                .HasDatabaseName("IX_account_assignments_Account_Active");
             entity.HasOne<ManagedDevice>()
                 .WithMany()
                 .HasForeignKey(item => item.DeviceId)

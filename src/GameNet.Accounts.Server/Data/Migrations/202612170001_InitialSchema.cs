@@ -48,7 +48,12 @@ public sealed class InitialSchema : Migration
                 Id = table.Column<Guid>(type: "uuid", nullable: false),
                 StationCode = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
                 DisplayName = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
-                DeviceCertificateThumbprint = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                StaticIpAddress = table.Column<string>(type: "character varying(45)", maxLength: 45, nullable: true),
+                DeviceCertificateThumbprint = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
+                DevicePublicKey = table.Column<byte[]>(type: "bytea", nullable: true),
+                EnrollmentTokenHash = table.Column<byte[]>(type: "bytea", nullable: true),
+                EnrollmentTokenExpiresAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                EnrolledAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                 IsEnabled = table.Column<bool>(type: "boolean", nullable: false),
                 LastSeenAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                 CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
@@ -106,15 +111,18 @@ public sealed class InitialSchema : Migration
             unique: true);
 
         migrationBuilder.CreateIndex(
-            name: "IX_account_assignments_DeviceId_ServiceId",
+            name: "IX_account_assignments_Device_Service_Active",
             table: "account_assignments",
             columns: new[] { "DeviceId", "ServiceId" },
-            unique: true);
+            unique: true,
+            filter: "\"IsEnabled\" = TRUE");
 
         migrationBuilder.CreateIndex(
-            name: "IX_account_assignments_AccountId",
+            name: "IX_account_assignments_Account_Active",
             table: "account_assignments",
-            column: "AccountId");
+            column: "AccountId",
+            unique: true,
+            filter: "\"IsEnabled\" = TRUE");
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)

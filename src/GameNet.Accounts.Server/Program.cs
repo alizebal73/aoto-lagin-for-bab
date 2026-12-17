@@ -98,6 +98,8 @@ app.MapGet("/api/v1/catalog/services", () =>
 // These management endpoints are intentionally loopback-only.
 // Client PCs will later use a separate authenticated LAN API with TLS and device identity.
 app.MapAccountEndpoints();
+app.MapDeviceEndpoints();
+app.MapAssignmentEndpoints();
 
 app.MapGet("/api/v1/admin/vault/status", async (
     HttpContext context,
