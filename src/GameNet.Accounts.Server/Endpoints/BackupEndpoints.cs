@@ -5,6 +5,7 @@ using GameNet.Accounts.Server.Data;
 using GameNet.Accounts.Server.Data.Entities;
 using GameNet.Accounts.Server.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc;
 
 namespace GameNet.Accounts.Server.Endpoints;
 
@@ -17,7 +18,8 @@ public static class BackupEndpoints
     {
         var group = endpoints.MapGroup("/api/v1/admin/backups");
         group.MapPost("/", CreateAsync);
-        group.MapPost("/restore", RestoreAsync);
+        group.MapPost("/restore", RestoreAsync)
+            .WithMetadata(new RequestSizeLimitAttribute(MaximumEncodedBackupLength));
         return endpoints;
     }
 
