@@ -10,5 +10,6 @@
   <ItemGroup>
     <ProjectReference Include="..\GameNet.Accounts.Contracts\GameNet.Accounts.Contracts.csproj" />
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+      <PackageReference Include="System.Security.Cryptography.ProtectedData" />
   </ItemGroup>
 </Project>

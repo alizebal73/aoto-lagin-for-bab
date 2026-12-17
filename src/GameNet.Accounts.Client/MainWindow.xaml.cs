@@ -1,7 +1,5 @@
-using System.IO;
-using System.Net;
 using System.Net.Http;
-using System.Text.Json;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Media;
 
@@ -9,121 +7,112 @@ namespace GameNet.Accounts.Client;
 
 public partial class MainWindow : Window
 {
-    private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(2) };
-    private readonly string _serverBaseUrl;
+    private ClientApiClient? _apiClient;
+    private ClientDeviceIdentity? _identity;
 
     public MainWindow()
     {
         InitializeComponent();
-        _serverBaseUrl = ReadServerBaseUrl();
-        Loaded += async (_, _) => await RefreshServerStatusAsync();
-        Closed += (_, _) => _httpClient.Dispose();
+        Loaded += async (_, _) => await InitializeClientAsync();
+        Closed += (_, _) =>
+        {
+            _identity?.Dispose();
+            _apiClient?.Dispose();
+        };
     }
 
-    private static string ReadServerBaseUrl()
-    {
-        const string safeDefault = "https://192.168.0.9:5081";
-        var configPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
-
-        if (!File.Exists(configPath))
-        {
-            return safeDefault;
-        }
-
-        try
-        {
-            using var document = JsonDocument.Parse(File.ReadAllText(configPath));
-            if (document.RootElement.TryGetProperty("Server", out var server)
-                && server.TryGetProperty("BaseUrl", out var baseUrl)
-                && Uri.TryCreate(baseUrl.GetString(), UriKind.Absolute, out var uri)
-                && IsAllowedServerUri(uri))
-            {
-                return uri.ToString().TrimEnd('/');
-            }
-        }
-        catch (JsonException)
-        {
-            // Invalid settings must not cause the client to contact an arbitrary host.
-        }
-        catch (IOException)
-        {
-            // Use the known local-network default if the settings file cannot be read.
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // Use the known local-network default if the settings file cannot be read.
-        }
-
-        return safeDefault;
-    }
-
-    private static bool IsAllowedServerUri(Uri uri)
-    {
-        if (!string.IsNullOrEmpty(uri.UserInfo)
-            || !string.IsNullOrEmpty(uri.Query)
-            || !string.IsNullOrEmpty(uri.Fragment)
-            || uri.AbsolutePath != "/")
-        {
-            return false;
-        }
-
-        if (IPAddress.TryParse(uri.Host, out var address))
-        {
-            if (IPAddress.IsLoopback(address))
-            {
-                return uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps;
-            }
-
-            return uri.Scheme == Uri.UriSchemeHttps && IsPrivateLanAddress(address);
-        }
-
-        return uri.Scheme == Uri.UriSchemeHttps
-            && (uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
-                || uri.Host.EndsWith(".lan", StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static bool IsPrivateLanAddress(IPAddress address)
-    {
-        if (address.IsIPv4MappedToIPv6)
-        {
-            address = address.MapToIPv4();
-        }
-
-        if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
-        {
-            var bytes = address.GetAddressBytes();
-            return address.IsIPv6LinkLocal || (bytes[0] & 0xFE) == 0xFC;
-        }
-
-        var ipv4 = address.GetAddressBytes();
-        return ipv4[0] == 10
-            || (ipv4[0] == 172 && ipv4[1] is >= 16 and <= 31)
-            || (ipv4[0] == 192 && ipv4[1] == 168)
-            || (ipv4[0] == 169 && ipv4[1] == 254);
-    }
-
-    private async Task RefreshServerStatusAsync()
+    private async Task InitializeClientAsync()
     {
         try
         {
-            using var response = await _httpClient.GetAsync($"{_serverBaseUrl}/health/live");
-            if (response.IsSuccessStatusCode)
+            var settings = ClientServerSettings.Load();
+            _apiClient = new ClientApiClient(settings.BaseUrl, settings.CertificateSha256);
+
+            _identity = DeviceIdentityStore.TryLoad();
+            if (_identity is null)
             {
-                ServerStatusDot.Fill = new SolidColorBrush(Color.FromRgb(57, 190, 130));
-                ServerStatusText.Text = "سرور مدیر در دسترس است؛ ثبت دستگاه هنوز انجام نشده است";
+                var enrollment = new EnrollmentWindow(_apiClient) { Owner = this };
+                if (enrollment.ShowDialog() != true)
+                {
+                    SetDisconnected("این کامپیوتر هنوز در سرور مدیر ثبت نشده است.");
+                    return;
+                }
+                _identity = DeviceIdentityStore.TryLoad();
+            }
+
+            if (_identity is null)
+            {
+                SetDisconnected("هویت این کامپیوتر پیدا نشد؛ با مدیر تماس بگیر.");
                 return;
             }
-        }
-        catch (HttpRequestException)
-        {
-            // Expected until the manager server is configured for authenticated LAN/TLS access.
-        }
-        catch (TaskCanceledException)
-        {
-            // Keep the launcher responsive if the server is offline.
-        }
 
+            StationText.Text = $"کامپیوتر ثبت‌شده: {_identity.StationCode}";
+            ServerStatusText.Text = "در حال دریافت سرویس‌های مجاز این کامپیوتر...";
+            var result = await _apiClient.GetMyServicesAsync(_identity);
+            ShowAssignedServices(result.Services);
+
+            ServerStatusDot.Fill = new SolidColorBrush(Color.FromRgb(57, 190, 130));
+            ServerStatusText.Text = "ارتباط امن با سرور مدیر برقرار است";
+            FooterText.Text = result.Services.Count == 0
+                ? "برای این کامپیوتر هنوز هیچ سرویس یا اکانتی تخصیص داده نشده است."
+                : $"{result.Services.Count} سرویس برای این کامپیوتر مجاز شده است.";
+        }
+        catch (ClientApiException exception) { SetDisconnected(exception.Message); }
+        catch (HttpRequestException) { SetDisconnected("ارتباط امن با سرور برقرار نشد. سرور، شبکه داخلی و گواهی TLS را بررسی کن."); }
+        catch (CryptographicException) { SetDisconnected("هویت رمزنگاری‌شده این کامپیوتر قابل بازکردن نیست. از مدیر بخواه دستگاه را دوباره ثبت کند."); }
+        catch (IOException) { SetDisconnected("فایل هویت محلی کامپیوتر قابل خواندن نیست."); }
+        catch (InvalidOperationException exception) { SetDisconnected(exception.Message); }
+    }
+
+    private void ShowAssignedServices(IReadOnlyList<GameNet.Accounts.Contracts.ClientServiceItem> services)
+    {
+        SteamButton.Visibility = Visibility.Collapsed;
+        EpicButton.Visibility = Visibility.Collapsed;
+        ZulaButton.Visibility = Visibility.Collapsed;
+
+        foreach (var service in services)
+        {
+            switch (service.ServiceId)
+            {
+                case "steam":
+                    SteamButton.Visibility = Visibility.Visible;
+                    SteamButton.IsEnabled = true;
+                    break;
+                case "epic-games":
+                    EpicButton.Visibility = Visibility.Visible;
+                    EpicButton.IsEnabled = true;
+                    break;
+                case "zula":
+                    ZulaButton.Visibility = Visibility.Visible;
+                    ZulaButton.IsEnabled = true;
+                    break;
+            }
+        }
+    }
+
+    private void Launcher_Click(object sender, RoutedEventArgs e)
+    {
+        var message = sender switch
+        {
+            FrameworkElement { Name: "SteamButton" } =>
+                "اکانت Steam برای این کیس تخصیص داده شده است. اتصال کنترل‌شده به لانچر و ورود خودکار در مرحله بعد فعال می‌شود.",
+            FrameworkElement { Name: "EpicButton" } =>
+                "اکانت Epic Games برای این کیس تخصیص داده شده است. اتصال کنترل‌شده به لانچر و ورود خودکار در مرحله بعد فعال می‌شود.",
+            FrameworkElement { Name: "ZulaButton" } =>
+                "اکانت Zula برای این کیس تخصیص داده شده است. مسیر اجرای معتبر Zula باید در مرحله بعد توسط مدیر تأیید شود.",
+            _ => "سرویس انتخاب‌شده شناخته نشد."
+        };
+
+        MessageBox.Show(message, "سرویس تخصیص‌یافته", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void SetDisconnected(string message)
+    {
         ServerStatusDot.Fill = new SolidColorBrush(Color.FromRgb(220, 100, 100));
-        ServerStatusText.Text = "ارتباط امن با سرور مدیر برقرار نیست";
+        ServerStatusText.Text = message;
+        FooterText.Text = "تا برقراری ارتباط امن و تأیید تخصیص، هیچ اکانتی در این کامپیوتر قابل استفاده نیست.";
+        SteamButton.IsEnabled = false;
+        EpicButton.IsEnabled = false;
+        ZulaButton.IsEnabled = false;
     }
 }

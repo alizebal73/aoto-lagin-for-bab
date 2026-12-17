@@ -16,27 +16,26 @@
         </Grid.RowDefinitions>
         <StackPanel Grid.Row="0" Margin="0,4,0,28">
             <TextBlock Text="به گیم‌نت خوش آمدید" FontSize="29" FontWeight="SemiBold" />
-            <TextBlock Text="برای اجرای سرویس موردنظر خود انتخاب کنید."
+            <TextBlock x:Name="StationText" Text="در حال شناسایی این کامپیوتر..."
                        Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" />
             <Border Background="{StaticResource PanelBackground}" CornerRadius="10" Padding="12" Margin="0,20,0,0">
                 <StackPanel Orientation="Horizontal">
                     <Ellipse x:Name="ServerStatusDot" Width="9" Height="9" Fill="#D99D45" Margin="0,0,9,0" VerticalAlignment="Center" />
-                    <TextBlock x:Name="ServerStatusText" Text="در حال بررسی ارتباط با سرور مدیر..." VerticalAlignment="Center" />
+                    <TextBlock x:Name="ServerStatusText" Text="در حال بررسی ارتباط امن با سرور مدیر..." VerticalAlignment="Center" />
                 </StackPanel>
             </Border>
         </StackPanel>
-
         <UniformGrid Grid.Row="1" Columns="3" VerticalAlignment="Center">
-            <Button Content="STEAM&#10;در انتظار تخصیص مدیر"
-                    IsEnabled="False" Background="{StaticResource CardBackground}" />
-            <Button Content="EPIC GAMES&#10;در انتظار تخصیص مدیر"
-                    IsEnabled="False" Background="{StaticResource CardBackground}" />
-            <Button Content="ZULA&#10;در انتظار تخصیص مدیر"
-                    IsEnabled="False" Background="{StaticResource CardBackground}" />
+            <Button x:Name="SteamButton" Content="STEAM" IsEnabled="False"
+                    Visibility="Collapsed" Background="{StaticResource CardBackground}" Click="Launcher_Click"/>
+            <Button x:Name="EpicButton" Content="EPIC GAMES" IsEnabled="False"
+                    Visibility="Collapsed" Background="{StaticResource CardBackground}" Click="Launcher_Click"/>
+            <Button x:Name="ZulaButton" Content="ZULA" IsEnabled="False"
+                    Visibility="Collapsed" Background="{StaticResource CardBackground}" Click="Launcher_Click"/>
         </UniformGrid>
-
         <Border Grid.Row="2" Background="{StaticResource PanelBackground}" CornerRadius="10" Padding="14" Margin="0,26,0,0">
-            <TextBlock Text="این کامپیوتر تا زمان ثبت هویت دستگاه و تخصیص سرویس توسط مدیر اجازه اجرای اکانت ندارد."
+            <TextBlock x:Name="FooterText"
+                       Text="این کامپیوتر فقط سرویس‌هایی را می‌بیند که مدیر به آن تخصیص داده باشد."
                        Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" HorizontalAlignment="Center" />
         </Border>
     </Grid>

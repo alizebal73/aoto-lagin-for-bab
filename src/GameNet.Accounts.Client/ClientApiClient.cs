@@ -1,0 +1,166 @@
+using System.Globalization;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Net.Security;
+using System.Security.Cryptography;
+using System.Text;
+using GameNet.Accounts.Contracts;
+
+namespace GameNet.Accounts.Client;
+
+public sealed class ClientApiClient : IDisposable
+{
+    private readonly HttpClient _httpClient;
+    private readonly byte[]? _expectedPin;
+
+    public ClientApiClient(string baseUrl, string certificateSha256)
+    {
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri)
+            || !string.IsNullOrEmpty(baseUri.UserInfo)
+            || !string.IsNullOrEmpty(baseUri.Query)
+            || !string.IsNullOrEmpty(baseUri.Fragment)
+            || baseUri.AbsolutePath != "/")
+        {
+            throw new ArgumentException("Server address is invalid.", nameof(baseUrl));
+        }
+
+        if (baseUri.Scheme != Uri.UriSchemeHttps && !baseUri.IsLoopback)
+        {
+            throw new InvalidOperationException("Client LAN connections require HTTPS.");
+        }
+
+        if (baseUri.Scheme == Uri.UriSchemeHttps)
+        {
+            try
+            {
+                _expectedPin = Convert.FromHexString(
+                    new string((certificateSha256 ?? string.Empty).Where(Uri.IsHexDigit).ToArray()));
+            }
+            catch (FormatException)
+            {
+                throw new InvalidOperationException("Server certificate SHA-256 pin is invalid.");
+            }
+
+            if (_expectedPin.Length != 32)
+            {
+                throw new InvalidOperationException(
+                    "Server certificate SHA-256 pin is not configured. The client will not connect.");
+            }
+        }
+
+        var handler = new HttpClientHandler();
+        if (baseUri.Scheme == Uri.UriSchemeHttps)
+        {
+            handler.ServerCertificateCustomValidationCallback = (_, certificate, _, errors) =>
+            {
+                if (certificate is null
+                    || (errors & SslPolicyErrors.RemoteCertificateNameMismatch) != 0)
+                {
+                    return false;
+                }
+
+                var now = DateTime.UtcNow;
+                if (now < certificate.NotBefore.ToUniversalTime()
+                    || now > certificate.NotAfter.ToUniversalTime())
+                {
+                    return false;
+                }
+
+                var actualPin = certificate.GetCertHash(HashAlgorithmName.SHA256);
+                try { return CryptographicOperations.FixedTimeEquals(_expectedPin!, actualPin); }
+                finally { CryptographicOperations.ZeroMemory(actualPin); }
+            };
+        }
+
+        _httpClient = new HttpClient(handler)
+        {
+            BaseAddress = new Uri(baseUri.ToString().TrimEnd('/') + "/"),
+            Timeout = TimeSpan.FromSeconds(10)
+        };
+    }
+
+    public async Task<ClientEnrollmentResponse> EnrollAsync(
+        string stationCode,
+        string enrollmentToken,
+        string publicKeySpki,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.PostAsJsonAsync(
+            "api/v1/client/enroll",
+            new ClientEnrollmentRequest(stationCode, enrollmentToken, publicKeySpki),
+            cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            throw await CreateApiExceptionAsync(response, cancellationToken);
+        }
+
+        return await response.Content.ReadFromJsonAsync<ClientEnrollmentResponse>(
+            cancellationToken: cancellationToken)
+            ?? throw new InvalidDataException("Server returned an empty enrollment response.");
+    }
+
+    public async Task<ClientServiceListResponse> GetMyServicesAsync(
+        ClientDeviceIdentity identity,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        const string relativePath = "api/v1/client/me/services";
+        var absoluteUri = new Uri(_httpClient.BaseAddress!, relativePath);
+        var requestPath = absoluteUri.AbsolutePath + absoluteUri.Query;
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+        var nonceBytes = RandomNumberGenerator.GetBytes(16);
+        var nonce = Convert.ToBase64String(nonceBytes);
+        var canonical = Encoding.UTF8.GetBytes($"GET\n{requestPath}\n{timestamp}\n{nonce}");
+        byte[]? signature = null;
+
+        try
+        {
+            signature = identity.Sign(canonical);
+            using var request = new HttpRequestMessage(HttpMethod.Get, relativePath);
+            request.Headers.TryAddWithoutValidation("X-GameNet-Device-Id", identity.DeviceId.ToString("D"));
+            request.Headers.TryAddWithoutValidation("X-GameNet-Timestamp", timestamp);
+            request.Headers.TryAddWithoutValidation("X-GameNet-Nonce", nonce);
+            request.Headers.TryAddWithoutValidation("X-GameNet-Signature", Convert.ToBase64String(signature));
+
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw await CreateApiExceptionAsync(response, cancellationToken);
+            }
+
+            return await response.Content.ReadFromJsonAsync<ClientServiceListResponse>(
+                cancellationToken: cancellationToken)
+                ?? throw new InvalidDataException("Server returned an empty service list.");
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(nonceBytes);
+            CryptographicOperations.ZeroMemory(canonical);
+            if (signature is not null) CryptographicOperations.ZeroMemory(signature);
+        }
+    }
+
+    private static async Task<ClientApiException> CreateApiExceptionAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        var error = await response.Content.ReadFromJsonAsync<ApiError>(cancellationToken: cancellationToken);
+        return new ClientApiException(
+            (int)response.StatusCode,
+            error?.Code ?? "client_api_error",
+            error?.Message ?? $"Server returned HTTP {(int)response.StatusCode}.");
+    }
+
+    public void Dispose()
+    {
+        _httpClient.Dispose();
+        if (_expectedPin is not null) CryptographicOperations.ZeroMemory(_expectedPin);
+    }
+}
+
+public sealed class ClientApiException(int statusCode, string code, string message) : Exception(message)
+{
+    public int StatusCode { get; } = statusCode;
+    public string Code { get; } = code;
+}
