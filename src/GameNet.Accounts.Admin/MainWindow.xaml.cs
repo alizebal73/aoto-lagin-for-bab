@@ -281,6 +281,16 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (string.Equals(title, "تنظیمات لانچرها", StringComparison.Ordinal))
+        {
+            var launchersWindow = new LauncherProfilesWindow(_adminSessionToken!)
+            {
+                Owner = this
+            };
+            launchersWindow.ShowDialog();
+            return;
+        }
+
         if (!string.Equals(title, "داشبورد", StringComparison.Ordinal))
         {
             MessageBox.Show(

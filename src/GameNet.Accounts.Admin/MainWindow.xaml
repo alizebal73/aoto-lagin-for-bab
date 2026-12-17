@@ -32,6 +32,7 @@
                     <Button Content="نشست‌های فعال" Tag="نشست‌های فعال" Click="Navigation_Click" />
                     <TextBlock Text="سیستم" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="8,18,0,8" />
                     <Button Content="گزارش‌ها و رویدادها" Tag="گزارش‌ها و رویدادها" Click="Navigation_Click" />
+                    <Button Content="تنظیمات لانچرها" Tag="تنظیمات لانچرها" Click="Navigation_Click" />
                     <Button Content="تنظیمات سرور" Tag="تنظیمات سرور" Click="Navigation_Click" />
                 </StackPanel>
                 <Border DockPanel.Dock="Bottom" Background="#202B3D" CornerRadius="10" Padding="10">

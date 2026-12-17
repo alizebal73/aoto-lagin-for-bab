@@ -9,6 +9,9 @@ public partial class MainWindow : Window
 {
     private ClientApiClient? _apiClient;
     private ClientDeviceIdentity? _identity;
+    private readonly LauncherProcessService _launcherProcessService = new();
+    private readonly Dictionary<string, GameNet.Accounts.Contracts.ClientServiceItem> _assignedServices =
+        new(StringComparer.OrdinalIgnoreCase);
 
     public MainWindow()
     {
@@ -69,9 +72,11 @@ public partial class MainWindow : Window
         SteamButton.Visibility = Visibility.Collapsed;
         EpicButton.Visibility = Visibility.Collapsed;
         ZulaButton.Visibility = Visibility.Collapsed;
+        _assignedServices.Clear();
 
         foreach (var service in services)
         {
+            _assignedServices[service.ServiceId] = service;
             switch (service.ServiceId)
             {
                 case "steam":
@@ -90,20 +95,43 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Launcher_Click(object sender, RoutedEventArgs e)
+    private async void Launcher_Click(object sender, RoutedEventArgs e)
     {
-        var message = sender switch
+        var serviceId = sender switch
         {
-            FrameworkElement { Name: "SteamButton" } =>
-                "اکانت Steam برای این کیس تخصیص داده شده است. اتصال کنترل‌شده به لانچر و ورود خودکار در مرحله بعد فعال می‌شود.",
-            FrameworkElement { Name: "EpicButton" } =>
-                "اکانت Epic Games برای این کیس تخصیص داده شده است. اتصال کنترل‌شده به لانچر و ورود خودکار در مرحله بعد فعال می‌شود.",
-            FrameworkElement { Name: "ZulaButton" } =>
-                "اکانت Zula برای این کیس تخصیص داده شده است. مسیر اجرای معتبر Zula باید در مرحله بعد توسط مدیر تأیید شود.",
-            _ => "سرویس انتخاب‌شده شناخته نشد."
+            FrameworkElement { Name: "SteamButton" } => "steam",
+            FrameworkElement { Name: "EpicButton" } => "epic-games",
+            FrameworkElement { Name: "ZulaButton" } => "zula",
+            _ => string.Empty
         };
 
-        MessageBox.Show(message, "سرویس تخصیص‌یافته", MessageBoxButton.OK, MessageBoxImage.Information);
+        if (string.IsNullOrWhiteSpace(serviceId)
+            || !_assignedServices.TryGetValue(serviceId, out var service))
+        {
+            MessageBox.Show(
+                "این سرویس برای این کامپیوتر تخصیص داده نشده است.",
+                "دسترسی غیرمجاز",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        try
+        {
+            await _launcherProcessService.StartAsync(service);
+        }
+        catch (Exception exception) when (
+            exception is InvalidOperationException
+                or FileNotFoundException
+                or System.ComponentModel.Win32Exception
+                or IOException)
+        {
+            MessageBox.Show(
+                exception.Message,
+                "اجرای لانچر متوقف شد",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
     }
 
     private void SetDisconnected(string message)
