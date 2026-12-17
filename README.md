@@ -15,6 +15,7 @@
 - مدل اولیه PostgreSQL برای حساب، دستگاه و تخصیص
 - پوسته WPF برنامه مدیر و کلاینت
 - تست‌های واحد کاتالوگ و قواعد اعتبارسنجی
+- اسکریپت PowerShell برای restore/build/test یک‌مرحله‌ای
 
 هنوز **مدیریت واقعی رمزها، ورود مدیر، ثبت دستگاه، تخصیص، تحویل رمز، ورود خودکار لانچر و MFA** پیاده‌سازی نشده‌اند. تا زمان تکمیل احراز هویت و گاوصندوق رمزگذاری‌شده، هیچ endpoint برای دریافت یا تحویل رمز وجود ندارد.
 
@@ -26,25 +27,25 @@
 - PostgreSQL و EF Core / Npgsql
 - تست واحد با xUnit
 
-## ساخت در ویندوز
+## اعتبارسنجی در ویندوز
 
 پیش‌نیازها:
 - .NET 10 SDK
 - Visual Studio 2022 با workload مربوط به .NET Desktop Development، یا ابزار خط فرمان
 - PostgreSQL 17 یا جدیدتر برای مرحله اتصال دیتابیس
 
-از ریشه مخزن:
+از پوشه مخزن، PowerShell را باز کن و فقط این دستور را اجرا کن:
 
 ```powershell
-dotnet restore .\GameNet.Accounts.sln
-dotnet build .\GameNet.Accounts.sln -c Release
-dotnet test .\GameNet.Accounts.sln -c Release
+.\scripts\verify.ps1
 ```
+
+این اسکریپت به‌ترتیب restore، build و test را اجرا می‌کند و در صورت خطا متوقف می‌شود.
 
 برای اجرای سرور:
 
 ```powershell
-dotnet run --project .\src\GameNet.Accounts.Server\GameNet.Accounts.Server.csproj
+.\scripts\run-server.ps1
 ```
 
 سرور در تنظیم پیش‌فرض فقط روی `127.0.0.1:5080` گوش می‌دهد. این عمداً محلی است؛ تا زمانی که TLS، احراز هویت دستگاه و firewall آماده نشده‌اند، API را روی LAN منتشر نکن.
