@@ -23,7 +23,16 @@ if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid 
     exit 20
 }
 
-$actual = $signature.SignerCertificate.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256)
+$sha = [System.Security.Cryptography.SHA256]::Create()
+try {
+    $hashBytes = $sha.ComputeHash($signature.SignerCertificate.RawData)
+    $actual = ([System.BitConverter]::ToString($hashBytes)).Replace("-", "").ToUpperInvariant()
+}
+finally {
+    if ($hashBytes) { [System.Array]::Clear($hashBytes, 0, $hashBytes.Length) }
+    $sha.Dispose()
+}
+
 if (-not [System.StringComparer]::OrdinalIgnoreCase.Equals($actual, $expected)) {
     Write-Error "Executable signer does not match the manager-approved certificate pin."
     exit 30

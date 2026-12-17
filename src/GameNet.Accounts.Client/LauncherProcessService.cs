@@ -60,7 +60,7 @@ public sealed class LauncherProcessService
         };
 
         // No username, password, OTP or other credential is passed in the command line.
-        var process = Process.Start(startInfo);
+        using var process = Process.Start(startInfo);
         if (process is null)
         {
             throw new InvalidOperationException($"اجرای {service.DisplayName} توسط ویندوز آغاز نشد.");
