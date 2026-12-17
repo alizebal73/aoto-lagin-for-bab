@@ -1,5 +1,10 @@
+using System.Net;
+using System.Text.Json;
 using GameNet.Accounts.Contracts;
+using GameNet.Accounts.Security;
 using GameNet.Accounts.Server.Data;
+using GameNet.Accounts.Server.Data.Entities;
+using GameNet.Accounts.Server.Services;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,11 +13,21 @@ builder.WebHost.UseUrls(builder.Configuration["Urls"] ?? "http://127.0.0.1:5080"
 var connectionString = builder.Configuration.GetConnectionString("GameNet");
 if (!string.IsNullOrWhiteSpace(connectionString))
 {
-    builder.Services.AddDbContext<GameNetDbContext>(options =>
+    builder.Services.AddDbContextFactory<GameNetDbContext>(options =>
         options.UseNpgsql(connectionString));
 }
 
+builder.Services.AddSingleton<VaultSessionManager>();
+builder.Services.AddHostedService<VaultIdleLockService>();
+
 var app = builder.Build();
+
+var dbFactory = app.Services.GetService<IDbContextFactory<GameNetDbContext>>();
+if (dbFactory is not null)
+{
+    await using var startupDb = await dbFactory.CreateDbContextAsync();
+    await startupDb.Database.MigrateAsync();
+}
 
 app.MapGet("/health/live", () =>
     Results.Json(new HealthResponse(
@@ -21,9 +36,10 @@ app.MapGet("/health/live", () =>
         typeof(Program).Assembly.GetName().Version?.ToString() ?? "0.1.0",
         DateTimeOffset.UtcNow)));
 
-app.MapGet("/health/ready", async (IServiceScopeFactory scopeFactory) =>
+app.MapGet("/health/ready", async (IServiceProvider services) =>
 {
-    if (string.IsNullOrWhiteSpace(connectionString))
+    var factory = services.GetService<IDbContextFactory<GameNetDbContext>>();
+    if (factory is null)
     {
         return Results.Json(
             new ApiError("database_not_configured", "Database connection is not configured."),
@@ -32,8 +48,7 @@ app.MapGet("/health/ready", async (IServiceScopeFactory scopeFactory) =>
 
     try
     {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<GameNetDbContext>();
+        await using var db = await factory.CreateDbContextAsync();
         var canConnect = await db.Database.CanConnectAsync();
 
         return canConnect
@@ -66,7 +81,261 @@ app.MapGet("/api/v1/catalog/services", () =>
     return Results.Json(new ServiceCatalogResponse(services));
 });
 
+// These management endpoints are intentionally loopback-only.
+// Client PCs will later use a separate authenticated LAN API with TLS and device identity.
+app.MapGet("/api/v1/admin/vault/status", async (
+    HttpContext context,
+    IServiceProvider services,
+    VaultSessionManager sessions) =>
+{
+    if (!IsLoopback(context))
+    {
+        return Results.NotFound();
+    }
+
+    var factory = services.GetService<IDbContextFactory<GameNetDbContext>>();
+    if (factory is null)
+    {
+        return Results.Json(
+            new ApiError("database_not_configured", "Configure the local PostgreSQL connection first."),
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    await using var db = await factory.CreateDbContextAsync();
+    var initialized = await db.VaultStates
+        .AsNoTracking()
+        .AnyAsync(item => item.Id == 1);
+
+    return Results.Ok(new VaultStatusResponse(initialized, sessions.IsUnlocked));
+});
+
+app.MapPost("/api/v1/admin/vault/setup", async (
+    VaultSetupRequest request,
+    HttpContext context,
+    IServiceProvider services,
+    VaultSessionManager sessions) =>
+{
+    if (!IsLoopback(context))
+    {
+        return Results.NotFound();
+    }
+
+    var factory = services.GetService<IDbContextFactory<GameNetDbContext>>();
+    if (factory is null)
+    {
+        return Results.Json(
+            new ApiError("database_not_configured", "Configure the local PostgreSQL connection first."),
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    if (string.IsNullOrEmpty(request.MasterPassword))
+    {
+        return Results.BadRequest(new ApiError("master_password_required", "رمز اصلی را وارد کن."));
+    }
+
+    await using var db = await factory.CreateDbContextAsync();
+    if (await db.VaultStates.AnyAsync(item => item.Id == 1))
+    {
+        return Results.Conflict(new ApiError("vault_already_initialized", "گاوصندوق قبلاً ساخته شده است."));
+    }
+
+    VaultSession? newSession = null;
+    try
+    {
+        var (header, session) = VaultFactory.Create(request.MasterPassword.AsSpan());
+        newSession = session;
+
+        db.VaultStates.Add(new VaultState
+        {
+            Id = 1,
+            HeaderJson = JsonSerializer.Serialize(header),
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            UpdatedAtUtc = DateTimeOffset.UtcNow
+        });
+
+        await db.SaveChangesAsync();
+        sessions.Replace(newSession);
+        newSession = null;
+
+        return Results.Ok(new VaultStatusResponse(IsInitialized: true, IsUnlocked: true));
+    }
+    catch (ArgumentException)
+    {
+        return Results.BadRequest(new ApiError(
+            "invalid_master_password",
+            "رمز اصلی باید حداقل ۱۴ نویسه داشته باشد و فقط از فاصله تشکیل نشده باشد."));
+    }
+    catch (DbUpdateException)
+    {
+        return Results.Conflict(new ApiError("vault_already_initialized", "گاوصندوق قبلاً ساخته شده است."));
+    }
+    finally
+    {
+        newSession?.Dispose();
+    }
+});
+
+app.MapPost("/api/v1/admin/vault/unlock", async (
+    VaultUnlockRequest request,
+    HttpContext context,
+    IServiceProvider services,
+    VaultSessionManager sessions) =>
+{
+    if (!IsLoopback(context))
+    {
+        return Results.NotFound();
+    }
+
+    var factory = services.GetService<IDbContextFactory<GameNetDbContext>>();
+    if (factory is null)
+    {
+        return Results.Json(
+            new ApiError("database_not_configured", "Configure the local PostgreSQL connection first."),
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    await using var db = await factory.CreateDbContextAsync();
+    var state = await db.VaultStates
+        .AsNoTracking()
+        .SingleOrDefaultAsync(item => item.Id == 1);
+
+    if (state is null)
+    {
+        return Results.NotFound(new ApiError("vault_not_initialized", "گاوصندوق هنوز ساخته نشده است."));
+    }
+
+    try
+    {
+        var header = JsonSerializer.Deserialize<VaultHeader>(state.HeaderJson);
+        if (header is null)
+        {
+            return Results.Problem(
+                title: "Vault metadata is invalid.",
+                statusCode: StatusCodes.Status500InternalServerError);
+        }
+
+        sessions.Replace(VaultFactory.Unlock(header, request.MasterPassword.AsSpan()));
+        return Results.Ok(new VaultStatusResponse(IsInitialized: true, IsUnlocked: true));
+    }
+    catch (VaultUnlockException)
+    {
+        return Results.Unauthorized(new ApiError(
+            "vault_unlock_failed",
+            "رمز اصلی اشتباه است یا اطلاعات گاوصندوق دست‌کاری شده است."));
+    }
+    catch (InvalidDataException)
+    {
+        return Results.Problem(
+            title: "Vault metadata is invalid.",
+            statusCode: StatusCodes.Status500InternalServerError);
+    }
+    catch (JsonException)
+    {
+        return Results.Problem(
+            title: "Vault metadata is invalid.",
+            statusCode: StatusCodes.Status500InternalServerError);
+    }
+});
+
+app.MapPost("/api/v1/admin/vault/lock", (
+    HttpContext context,
+    VaultSessionManager sessions) =>
+{
+    if (!IsLoopback(context))
+    {
+        return Results.NotFound();
+    }
+
+    sessions.Lock();
+    return Results.Ok(new VaultStatusResponse(IsInitialized: true, IsUnlocked: false));
+});
+
+app.MapPost("/api/v1/admin/vault/change-password", async (
+    VaultChangePasswordRequest request,
+    HttpContext context,
+    IServiceProvider services,
+    VaultSessionManager sessions) =>
+{
+    if (!IsLoopback(context))
+    {
+        return Results.NotFound();
+    }
+
+    var activeSession = sessions.Acquire();
+    if (activeSession is null)
+    {
+        return Results.Unauthorized(new ApiError("vault_locked", "ابتدا گاوصندوق را باز کن."));
+    }
+
+    var factory = services.GetService<IDbContextFactory<GameNetDbContext>>();
+    if (factory is null)
+    {
+        return Results.Json(
+            new ApiError("database_not_configured", "Configure the local PostgreSQL connection first."),
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    await using var db = await factory.CreateDbContextAsync();
+    var state = await db.VaultStates.SingleOrDefaultAsync(item => item.Id == 1);
+    if (state is null)
+    {
+        return Results.NotFound(new ApiError("vault_not_initialized", "گاوصندوق پیدا نشد."));
+    }
+
+    try
+    {
+        var currentHeader = JsonSerializer.Deserialize<VaultHeader>(state.HeaderJson);
+        if (currentHeader is null)
+        {
+            return Results.Problem(
+                title: "Vault metadata is invalid.",
+                statusCode: StatusCodes.Status500InternalServerError);
+        }
+
+        using var verificationSession = VaultFactory.Unlock(
+            currentHeader,
+            request.CurrentMasterPassword.AsSpan());
+
+        var newHeader = activeSession.ChangeMasterPassword(request.NewMasterPassword.AsSpan());
+        state.HeaderJson = JsonSerializer.Serialize(newHeader);
+        state.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+
+        return Results.Ok(new VaultStatusResponse(IsInitialized: true, IsUnlocked: true));
+    }
+    catch (VaultUnlockException)
+    {
+        return Results.Unauthorized(new ApiError(
+            "current_password_invalid",
+            "رمز اصلی فعلی درست نیست."));
+    }
+    catch (ArgumentException)
+    {
+        return Results.BadRequest(new ApiError(
+            "new_password_invalid",
+            "رمز اصلی جدید باید حداقل ۱۴ نویسه داشته باشد."));
+    }
+    catch (JsonException)
+    {
+        return Results.Problem(
+            title: "Vault metadata is invalid.",
+            statusCode: StatusCodes.Status500InternalServerError);
+    }
+});
+
 app.Run();
+
+static bool IsLoopback(HttpContext context)
+{
+    var address = context.Connection.RemoteIpAddress;
+    if (address is null)
+    {
+        return false;
+    }
+
+    return IPAddress.IsLoopback(address)
+        || (address.IsIPv4MappedToIPv6 && IPAddress.IsLoopback(address.MapToIPv4()));
+}
 
 public partial class Program
 {

@@ -6,12 +6,20 @@ namespace GameNet.Accounts.Server.Data;
 public sealed class GameNetDbContext(DbContextOptions<GameNetDbContext> options)
     : DbContext(options)
 {
+    public DbSet<VaultState> VaultStates => Set<VaultState>();
     public DbSet<ManagedAccount> Accounts => Set<ManagedAccount>();
     public DbSet<ManagedDevice> Devices => Set<ManagedDevice>();
     public DbSet<AccountAssignment> Assignments => Set<AccountAssignment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<VaultState>(entity =>
+        {
+            entity.ToTable("vault_state");
+            entity.HasKey(item => item.Id);
+            entity.Property(item => item.HeaderJson).IsRequired();
+        });
+
         modelBuilder.Entity<ManagedAccount>(entity =>
         {
             entity.ToTable("managed_accounts");
