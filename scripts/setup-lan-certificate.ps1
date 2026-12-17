@@ -53,8 +53,9 @@ try {
     }
 
     $privateKeyAcl = Get-Acl -LiteralPath $privateKeyPath
+    $systemSid = New-Object System.Security.Principal.SecurityIdentifier("S-1-5-18")
     $systemReadRule = New-Object System.Security.AccessControl.FileSystemAccessRule(
-        "NT AUTHORITY\SYSTEM",
+        $systemSid,
         [System.Security.AccessControl.FileSystemRights]::Read,
         [System.Security.AccessControl.AccessControlType]::Allow
     )
