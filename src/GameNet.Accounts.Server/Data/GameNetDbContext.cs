@@ -17,12 +17,9 @@ public sealed class GameNetDbContext(DbContextOptions<GameNetDbContext> options)
             entity.ToTable("managed_accounts");
             entity.HasKey(item => item.Id);
             entity.Property(item => item.ServiceId).HasMaxLength(80).IsRequired();
-            entity.Property(item => item.DisplayName).HasMaxLength(80).IsRequired();
-            entity.Property(item => item.UserName).HasMaxLength(254).IsRequired();
-            entity.Property(item => item.EncryptedCredentials).HasColumnType("bytea").IsRequired();
+            entity.Property(item => item.EncryptedRecord).HasColumnType("bytea").IsRequired();
             entity.Property(item => item.SecretKeyVersion).IsRequired();
-            entity.HasIndex(item => new { item.ServiceId, item.DisplayName }).IsUnique();
-            entity.HasIndex(item => item.RecoveryMailboxAccountId);
+            entity.HasIndex(item => new { item.ServiceId, item.IsEnabled });
         });
 
         modelBuilder.Entity<ManagedDevice>(entity =>
