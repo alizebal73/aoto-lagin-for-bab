@@ -1,0 +1,55 @@
+<Window x:Class="GameNet.Accounts.Admin.DevicesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="کامپیوترها و کیس‌ها"
+        Width="1120" Height="720" MinWidth="900" MinHeight="580"
+        WindowStartupLocation="CenterOwner"
+        Background="#0E1420" Foreground="#F3F6FC"
+        FlowDirection="RightToLeft" FontFamily="Segoe UI">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,18">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="کامپیوترها و کیس‌ها" FontSize="26" FontWeight="SemiBold"/>
+                <TextBlock Text="ثبت شماره کیس، IP و وضعیت ثبت کلاینت" Foreground="#9AA8BC" Margin="0,6,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="افزودن کامپیوتر" Click="Add_Click" Background="#5268A8"/>
+                <Button x:Name="EditButton" Content="ویرایش" Click="Edit_Click" IsEnabled="False"/>
+                <Button x:Name="TokenButton" Content="کد ثبت جدید" Click="RotateToken_Click" IsEnabled="False"/>
+                <Button Content="بستن" Click="Close_Click"/>
+            </StackPanel>
+        </Grid>
+
+        <DataGrid x:Name="DevicesGrid" Grid.Row="1"
+                  AutoGenerateColumns="False" IsReadOnly="True"
+                  SelectionMode="Single" SelectionUnit="FullRow"
+                  CanUserAddRows="False" CanUserDeleteRows="False"
+                  Background="#171F2E" Foreground="#F3F6FC"
+                  RowBackground="#202B3D" AlternatingRowBackground="#1B2636"
+                  HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                  BorderThickness="0" SelectionChanged="DevicesGrid_SelectionChanged"
+                  MouseDoubleClick="DevicesGrid_DoubleClick">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="شماره کیس" Binding="{Binding StationCode}" Width="130"/>
+                <DataGridTextColumn Header="نام کامپیوتر" Binding="{Binding DisplayName}" Width="*"/>
+                <DataGridTextColumn Header="IP" Binding="{Binding StaticIpAddress}" Width="170"/>
+                <DataGridCheckBoxColumn Header="فعال" Binding="{Binding IsEnabled}" Width="75"/>
+                <DataGridCheckBoxColumn Header="کلاینت ثبت شده" Binding="{Binding IsEnrolled}" Width="125"/>
+                <DataGridTextColumn Header="آخرین مشاهده" Binding="{Binding LastSeenAtUtc, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Width="170"/>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock x:Name="StatusText" Grid.Row="2" Foreground="#9AA8BC" Margin="0,12,0,0"
+                   Text="در حال بارگذاری کامپیوترها..."/>
+    </Grid>
+</Window>

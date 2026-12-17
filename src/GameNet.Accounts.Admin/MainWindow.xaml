@@ -1,0 +1,120 @@
+<Window x:Class="GameNet.Accounts.Admin.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="GameNet Accounts | مدیریت اکانت‌ها"
+        Width="1280" Height="820" MinWidth="1050" MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource AppBackground}"
+        Foreground="#F3F6FC"
+        FlowDirection="RightToLeft"
+        FontFamily="Segoe UI">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="236" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Background="{StaticResource PanelBackground}" Padding="18">
+            <DockPanel LastChildFill="True">
+                <StackPanel DockPanel.Dock="Top">
+                    <Border Background="#273653" CornerRadius="14" Padding="14" Margin="0,4,0,24">
+                        <StackPanel>
+                            <TextBlock Text="GAMENET" FontSize="13" FontWeight="Bold" Foreground="#AAB8FF" />
+                            <TextBlock Text="مدیریت اکانت‌ها" FontSize="19" FontWeight="SemiBold" Margin="0,5,0,0" />
+                            <TextBlock Text="پنل مرکزی گیم‌نت" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="مدیریت" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="8,0,0,8" />
+                    <Button Content="داشبورد" Tag="داشبورد" Click="Navigation_Click" Background="#354665" />
+                    <Button Content="مدیریت اکانت‌ها" Tag="مدیریت اکانت‌ها" Click="Navigation_Click" />
+                    <Button Content="کامپیوترها و کیس‌ها" Tag="کامپیوترها و کیس‌ها" Click="Navigation_Click" />
+                    <Button Content="تخصیص اکانت‌ها" Tag="تخصیص اکانت‌ها" Click="Navigation_Click" />
+                    <Button Content="نشست‌های فعال" Tag="نشست‌های فعال" Click="Navigation_Click" />
+                    <TextBlock Text="سیستم" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="8,18,0,8" />
+                    <Button Content="گزارش‌ها و رویدادها" Tag="گزارش‌ها و رویدادها" Click="Navigation_Click" />
+                    <Button Content="تنظیمات لانچرها" Tag="تنظیمات لانچرها" Click="Navigation_Click" />
+                    <Button Content="تنظیمات سرور" Tag="تنظیمات سرور" Click="Navigation_Click" />
+                </StackPanel>
+                <Border DockPanel.Dock="Bottom" Background="#202B3D" CornerRadius="10" Padding="10">
+                    <StackPanel>
+                        <TextBlock Text="نسخه توسعه‌ای ۰٫۱" FontWeight="SemiBold" />
+                        <TextBlock Text="مدیریت محلی روی کیس مدیر" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
+                    </StackPanel>
+                </Border>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Column="1" Margin="28">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Margin="0,0,0,24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock x:Name="PageTitle" Text="داشبورد" FontSize="27" FontWeight="SemiBold" />
+                    <TextBlock Text="مدیریت متمرکز حساب‌ها و کامپیوترهای گیم‌نت" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{StaticResource CardBackground}" CornerRadius="10" Padding="14,9" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="ServerStatusDot" Width="9" Height="9" Fill="#E0A64B" Margin="0,0,9,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="ServerStatusText" Text="در حال بررسی سرور..." VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                    <Button x:Name="OpenVaultButton" Content="بازکردن گاوصندوق" Click="OpenVault_Click"
+                            IsEnabled="False" Background="#354665" />
+                    <Button x:Name="ChangePasswordButton" Content="تغییر رمز" Click="ChangePassword_Click"
+                            IsEnabled="False" />
+                    <Button x:Name="LockVaultButton" Content="قفل" Click="LockVault_Click"
+                            IsEnabled="False" Background="#633F4A" />
+                </StackPanel>
+            </Grid>
+
+            <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,22">
+                <Border Background="{StaticResource CardBackground}" CornerRadius="13" Padding="18" Margin="0,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="اکانت‌های ثبت‌شده" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Text="۰" FontSize="31" FontWeight="SemiBold" Margin="0,8,0,0" />
+                        <TextBlock Text="پس از تکمیل مدیریت حساب‌ها نمایش داده می‌شود" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Background="{StaticResource CardBackground}" CornerRadius="13" Padding="18" Margin="5,0">
+                    <StackPanel>
+                        <TextBlock Text="کامپیوترهای ثبت‌شده" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Text="۰" FontSize="31" FontWeight="SemiBold" Margin="0,8,0,0" />
+                        <TextBlock Text="هر کامپیوتر با هویت رمزنگاری‌شده ثبت می‌شود" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Background="{StaticResource CardBackground}" CornerRadius="13" Padding="18" Margin="10,0,0,0">
+                    <StackPanel>
+                        <TextBlock Text="نشست‌های فعال" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Text="۰" FontSize="31" FontWeight="SemiBold" Margin="0,8,0,0" />
+                        <TextBlock Text="مدیریت نشست در مرحله بعد پیاده می‌شود" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <Border Grid.Row="2" Background="{StaticResource PanelBackground}" CornerRadius="16" Padding="24">
+                <StackPanel VerticalAlignment="Top">
+                    <TextBlock Text="گاوصندوق رمزگذاری‌شده" FontSize="20" FontWeight="SemiBold" />
+                    <TextBlock x:Name="VaultSummaryText"
+                               Text="پس از اتصال PostgreSQL، گاوصندوق را ایجاد یا باز کن."
+                               Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,22" />
+                    <TextBlock Text="مرحله فعلی" FontWeight="SemiBold" FontSize="15" />
+                    <TextBlock Text="ذخیره سربرگ رمزگذاری‌شده، بازکردن با رمز اصلی، قفل خودکار پنج‌دقیقه‌ای و تغییر رمز اصلی."
+                               Foreground="{StaticResource MutedBrush}" Margin="0,7,0,0" TextWrapping="Wrap" />
+                    <Border Background="#263650" CornerRadius="10" Padding="14" Margin="0,22,0,0">
+                        <TextBlock Text="این نسخه هنوز برای اکانت واقعی آماده نیست. احراز هویت ویندوز، DPAPI، پشتیبان‌گیری و مدیریت حساب‌ها در مراحل بعد تکمیل می‌شوند."
+                                   Foreground="#C8D4F5" TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

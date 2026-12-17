@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>GameNet.Accounts.Server</RootNamespace>
+    <AssemblyName>GameNet.Accounts.Server</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GameNet.Accounts.Contracts\GameNet.Accounts.Contracts.csproj" />
+    <ProjectReference Include="..\GameNet.Accounts.Security\GameNet.Accounts.Security.csproj" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+</Project>

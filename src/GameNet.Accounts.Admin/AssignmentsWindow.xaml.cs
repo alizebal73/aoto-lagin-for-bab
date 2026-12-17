@@ -1,0 +1,202 @@
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Windows;
+using System.Windows.Controls;
+using GameNet.Accounts.Contracts;
+
+namespace GameNet.Accounts.Admin;
+
+public partial class AssignmentsWindow : Window
+{
+    private const string ServerBaseUrl = "http://127.0.0.1:5080";
+    private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(15) };
+    private readonly string _adminSessionToken;
+    private List<DeviceSummary> _devices = [];
+    private List<AccountSummary> _accounts = [];
+    private List<AccountAssignmentSummary> _assignments = [];
+
+    public AssignmentsWindow(string adminSessionToken)
+    {
+        InitializeComponent();
+        _adminSessionToken = adminSessionToken;
+        ServiceCombo.ItemsSource = AccountServiceCatalog.GetClientLaunchers();
+        Loaded += async (_, _) => await LoadDataAsync();
+        Closed += (_, _) => _httpClient.Dispose();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        StatusText.Text = "در حال دریافت کامپیوترها، اکانت‌ها و تخصیص‌ها...";
+        try
+        {
+            var devices = await GetAsync<DeviceListResponse>($"{ServerBaseUrl}/api/v1/admin/devices/");
+            var accounts = await GetAsync<AccountListResponse>($"{ServerBaseUrl}/api/v1/admin/accounts/");
+            var assignments = await GetAsync<AssignmentListResponse>($"{ServerBaseUrl}/api/v1/admin/assignments/");
+
+            if (devices is null || accounts is null || assignments is null)
+            {
+                return;
+            }
+
+            _devices = devices.Devices.Where(item => item.IsEnabled).ToList();
+            _accounts = accounts.Accounts.ToList();
+            _assignments = assignments.Assignments.ToList();
+
+            DeviceCombo.ItemsSource = _devices;
+            AssignmentsGrid.ItemsSource = null;
+            AssignmentsGrid.ItemsSource = _assignments;
+            if (DeviceCombo.SelectedValue is null && _devices.Count > 0)
+            {
+                DeviceCombo.SelectedIndex = 0;
+            }
+
+            if (ServiceCombo.SelectedValue is null && ServiceCombo.Items.Count > 0)
+            {
+                ServiceCombo.SelectedIndex = 0;
+            }
+
+            RefreshAccountChoices();
+            StatusText.Text = $"{_devices.Count} کامپیوتر فعال، {_accounts.Count} اکانت و {_assignments.Count} تخصیص فعال.";
+        }
+        catch (HttpRequestException)
+        {
+            StatusText.Text = "ارتباط با سرور برقرار نشد.";
+        }
+        catch (TaskCanceledException)
+        {
+            StatusText.Text = "زمان پاسخ سرور تمام شد.";
+        }
+    }
+
+    private async Task<T?> GetAsync<T>(string url)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        AddAdminToken(request);
+
+        using var response = await _httpClient.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = await response.Content.ReadFromJsonAsync<ApiError>();
+            StatusText.Text = error?.Message ?? $"دریافت اطلاعات ناموفق بود (کد {(int)response.StatusCode}).";
+            return default;
+        }
+
+        return await response.Content.ReadFromJsonAsync<T>();
+    }
+
+    private void RefreshAccountChoices()
+    {
+        var serviceId = ServiceCombo.SelectedValue as string;
+        var availableAccounts = _accounts
+            .Where(item => string.Equals(item.ServiceId, serviceId, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(item => item.DisplayName)
+            .ToList();
+
+        AccountCombo.ItemsSource = availableAccounts;
+        AccountCombo.SelectedIndex = availableAccounts.Count > 0 ? 0 : -1;
+    }
+
+    private void AddAdminToken(HttpRequestMessage request) =>
+        request.Headers.TryAddWithoutValidation("X-GameNet-Admin-Session", _adminSessionToken);
+
+    private void ServiceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AccountCombo is not null)
+        {
+            RefreshAccountChoices();
+        }
+    }
+
+    private void AssignmentsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var selected = AssignmentsGrid.SelectedItem as AccountAssignmentSummary;
+        DisableButton.IsEnabled = selected is not null;
+
+        if (selected is null)
+        {
+            return;
+        }
+
+        DeviceCombo.SelectedValue = selected.DeviceId;
+        ServiceCombo.SelectedValue = selected.ServiceId;
+        AccountCombo.SelectedValue = selected.AccountId;
+    }
+
+    private async void Save_Click(object sender, RoutedEventArgs e)
+    {
+        if (DeviceCombo.SelectedValue is not Guid deviceId
+            || ServiceCombo.SelectedValue is not string serviceId
+            || AccountCombo.SelectedValue is not Guid accountId)
+        {
+            StatusText.Text = "کامپیوتر، سرویس و اکانت را انتخاب کن.";
+            return;
+        }
+
+        try
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"{ServerBaseUrl}/api/v1/admin/assignments/")
+            {
+                Content = JsonContent.Create(new AssignmentCreateRequest(deviceId, serviceId, accountId))
+            };
+            AddAdminToken(request);
+
+            using var response = await _httpClient.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                var error = await response.Content.ReadFromJsonAsync<ApiError>();
+                StatusText.Text = error?.Message ?? $"تخصیص انجام نشد (کد {(int)response.StatusCode}).";
+                return;
+            }
+
+            await LoadDataAsync();
+            StatusText.Text = "تخصیص با موفقیت ذخیره شد.";
+        }
+        catch (HttpRequestException)
+        {
+            StatusText.Text = "ارتباط با سرور برقرار نشد.";
+        }
+    }
+
+    private async void Disable_Click(object sender, RoutedEventArgs e)
+    {
+        if (AssignmentsGrid.SelectedItem is not AccountAssignmentSummary selected)
+        {
+            return;
+        }
+
+        var confirm = MessageBox.Show(
+            $"تخصیص {selected.ServiceId} از {selected.StationCode} برداشته شود؟",
+            "لغو تخصیص",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Delete,
+                $"{ServerBaseUrl}/api/v1/admin/assignments/{selected.Id}");
+            AddAdminToken(request);
+
+            using var response = await _httpClient.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                var error = await response.Content.ReadFromJsonAsync<ApiError>();
+                StatusText.Text = error?.Message ?? $"لغو تخصیص انجام نشد (کد {(int)response.StatusCode}).";
+                return;
+            }
+
+            await LoadDataAsync();
+        }
+        catch (HttpRequestException)
+        {
+            StatusText.Text = "ارتباط با سرور برقرار نشد.";
+        }
+    }
+}

@@ -1,0 +1,52 @@
+name: Windows Build, Test and Publish
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-publish:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Show toolchain
+        shell: pwsh
+        run: |
+          dotnet --info
+          $sdk = dotnet --version
+          if (-not $sdk.StartsWith("10.")) {
+            throw "Expected .NET 10 SDK; found $sdk"
+          }
+
+      - name: Restore, build, test and self-contained publish
+        shell: pwsh
+        run: .\scripts\publish.ps1
+
+      - name: Upload Windows x64 offline build
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameNet-Windows-x64
+          path: artifacts/publish/
+          if-no-files-found: error
+          retention-days: 14
