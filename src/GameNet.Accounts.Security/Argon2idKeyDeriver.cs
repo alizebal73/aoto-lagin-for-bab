@@ -1,0 +1,50 @@
+using System.Security.Cryptography;
+using System.Text;
+using Konscious.Security.Cryptography;
+
+namespace GameNet.Accounts.Security;
+
+internal static class Argon2idKeyDeriver
+{
+    internal const int KeySizeBytes = 32;
+    internal const int SaltSizeBytes = 16;
+
+    internal static byte[] Derive(
+        ReadOnlySpan<char> password,
+        ReadOnlySpan<byte> salt,
+        Argon2idProfile profile)
+    {
+        if (password.IsEmpty)
+        {
+            throw new ArgumentException("Password cannot be empty.", nameof(password));
+        }
+
+        if (salt.Length != SaltSizeBytes)
+        {
+            throw new ArgumentException("Argon2id salt must be 16 bytes.", nameof(salt));
+        }
+
+        profile.Validate();
+
+        byte[] passwordBytes = Encoding.UTF8.GetBytes(password);
+        byte[] saltBytes = salt.ToArray();
+
+        try
+        {
+            using var argon2 = new Argon2id(passwordBytes)
+            {
+                Salt = saltBytes,
+                DegreeOfParallelism = profile.Parallelism,
+                Iterations = profile.Iterations,
+                MemorySize = profile.MemorySizeKiB
+            };
+
+            return argon2.GetBytes(KeySizeBytes);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(passwordBytes);
+            CryptographicOperations.ZeroMemory(saltBytes);
+        }
+    }
+}

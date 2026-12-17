@@ -4,6 +4,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameNet.Accounts.Contracts", "src\GameNet.Accounts.Contracts\GameNet.Accounts.Contracts.csproj", "{11EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A101}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameNet.Accounts.Security", "src\GameNet.Accounts.Security\GameNet.Accounts.Security.csproj", "{66EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A106}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameNet.Accounts.Server", "src\GameNet.Accounts.Server\GameNet.Accounts.Server.csproj", "{22EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A102}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameNet.Accounts.Admin", "src\GameNet.Accounts.Admin\GameNet.Accounts.Admin.csproj", "{33EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A103}"
@@ -11,6 +13,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameNet.Accounts.Client", "src\GameNet.Accounts.Client\GameNet.Accounts.Client.csproj", "{44EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A104}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameNet.Accounts.Contracts.Tests", "tests\GameNet.Accounts.Contracts.Tests\GameNet.Accounts.Contracts.Tests.csproj", "{55EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A105}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameNet.Accounts.Security.Tests", "tests\GameNet.Accounts.Security.Tests\GameNet.Accounts.Security.Tests.csproj", "{77EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A107}"
 EndProject
 Global
   GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -22,6 +26,10 @@ Global
     {11EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A101}.Debug|Any CPU.Build.0 = Debug|Any CPU
     {11EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A101}.Release|Any CPU.ActiveCfg = Release|Any CPU
     {11EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A101}.Release|Any CPU.Build.0 = Release|Any CPU
+    {66EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A106}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {66EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A106}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {66EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A106}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {66EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A106}.Release|Any CPU.Build.0 = Release|Any CPU
     {22EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A102}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
     {22EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A102}.Debug|Any CPU.Build.0 = Debug|Any CPU
     {22EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A102}.Release|Any CPU.ActiveCfg = Release|Any CPU
@@ -38,5 +46,9 @@ Global
     {55EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A105}.Debug|Any CPU.Build.0 = Debug|Any CPU
     {55EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A105}.Release|Any CPU.ActiveCfg = Release|Any CPU
     {55EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A105}.Release|Any CPU.Build.0 = Release|Any CPU
+    {77EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A107}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {77EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A107}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {77EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A107}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {77EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A107}.Release|Any CPU.Build.0 = Release|Any CPU
   EndGlobalSection
 EndGlobal

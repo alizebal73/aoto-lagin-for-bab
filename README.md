@@ -4,7 +4,7 @@
 
 ## وضعیت فعلی
 
-**نسخه توسعه‌ای 0.1 — زیرساخت اولیه**
+**نسخه توسعه‌ای 0.1 — زیرساخت و هسته رمزنگاری اولیه**
 
 در این مرحله موارد زیر ایجاد شده‌اند:
 
@@ -14,10 +14,11 @@
 - پروژه ASP.NET Core Server با health endpoint و کاتالوگ سرویس‌ها
 - مدل اولیه PostgreSQL برای حساب، دستگاه و تخصیص
 - پوسته WPF برنامه مدیر و کلاینت
-- تست‌های واحد کاتالوگ و قواعد اعتبارسنجی
-- اسکریپت PowerShell برای restore/build/test یک‌مرحله‌ای
+- هسته گاوصندوق با Argon2id و AES-256-GCM، کلید داده تصادفی و تغییر رمز مادر
+- تست‌های واحد برای round-trip، رمز اشتباه، تغییر context و دست‌کاری داده
+- GitHub Actions و اسکریپت PowerShell برای restore/build/test
 
-هنوز **مدیریت واقعی رمزها، ورود مدیر، ثبت دستگاه، تخصیص، تحویل رمز، ورود خودکار لانچر و MFA** پیاده‌سازی نشده‌اند. تا زمان تکمیل احراز هویت و گاوصندوق رمزگذاری‌شده، هیچ endpoint برای دریافت یا تحویل رمز وجود ندارد.
+هنوز **مدیریت واقعی رمزها در UI، ورود مدیر، DPAPI، ذخیره/بازیابی vault، ثبت دستگاه، تخصیص، تحویل رمز، ورود خودکار لانچر و MFA** پیاده‌سازی نشده‌اند. تا تکمیل این بخش‌ها هیچ رمز واقعی وارد نکن.
 
 ## فناوری
 
@@ -25,13 +26,14 @@
 - WPF برای برنامه مدیر و کلاینت
 - ASP.NET Core برای سرور
 - PostgreSQL و EF Core / Npgsql
+- Argon2id + AES-256-GCM
 - تست واحد با xUnit
 
 ## اعتبارسنجی در ویندوز
 
 پیش‌نیازها:
 - .NET 10 SDK
-- برای IDE کامل: Visual Studio 2026 نسخه 18.0 یا بالاتر با workload مربوط به .NET Desktop Development؛ یا استفاده از .NET CLI / Visual Studio Code
+- Visual Studio 2026 نسخه 18.0 یا بالاتر با workload مربوط به .NET Desktop Development، یا استفاده از .NET CLI / Visual Studio Code
 - PostgreSQL 17 یا جدیدتر برای مرحله اتصال دیتابیس
 
 از پوشه مخزن، PowerShell را باز کن و فقط این دستور را اجرا کن:
@@ -80,6 +82,7 @@ dotnet run --project .\src\GameNet.Accounts.Client\GameNet.Accounts.Client.cspro
 - [دامنه محصول](docs/PRODUCT-SCOPE.md)
 - [معماری](docs/ARCHITECTURE.md)
 - [خط مبنای امنیت](docs/SECURITY-BASELINE.md)
+- [قالب گاوصندوق](docs/VAULT-FORMAT.md)
 - [نقشه راه](docs/ROADMAP.md)
 - [وضعیت پیاده‌سازی](docs/IMPLEMENTATION-STATUS.md)
 
