@@ -26,7 +26,8 @@ internal static class Argon2idKeyDeriver
 
         profile.Validate();
 
-        byte[] passwordBytes = Encoding.UTF8.GetBytes(password);
+        char[] passwordCharacters = password.ToArray();
+        byte[] passwordBytes = Encoding.UTF8.GetBytes(passwordCharacters);
         byte[] saltBytes = salt.ToArray();
 
         try
@@ -43,6 +44,7 @@ internal static class Argon2idKeyDeriver
         }
         finally
         {
+            Array.Clear(passwordCharacters, 0, passwordCharacters.Length);
             CryptographicOperations.ZeroMemory(passwordBytes);
             CryptographicOperations.ZeroMemory(saltBytes);
         }

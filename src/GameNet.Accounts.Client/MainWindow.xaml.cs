@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
@@ -70,7 +71,7 @@ public partial class MainWindow : Window
         {
             if (IPAddress.IsLoopback(address))
             {
-                return uri.Scheme is Uri.UriSchemeHttp or Uri.UriSchemeHttps;
+                return uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps;
             }
 
             return uri.Scheme == Uri.UriSchemeHttps && IsPrivateLanAddress(address);
