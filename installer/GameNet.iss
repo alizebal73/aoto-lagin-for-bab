@@ -45,6 +45,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Source: "{#PublishRoot}\Server\*"; DestDir: "{app}\payload\Server"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsServerRole
 Source: "{#PublishRoot}\Admin\*"; DestDir: "{app}\payload\Admin"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsServerRole
 Source: "{#PublishRoot}\Client\*"; DestDir: "{app}\payload\Client"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsClientRole
+Source: "{#PublishRoot}\LauncherInspector\*"; DestDir: "{app}\LauncherInspector"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsServerRole
 Source: "{#SourceRoot}\scripts\install.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "{#SourceRoot}\scripts\uninstall.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "{#SourceRoot}\scripts\setup-server.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsServerRole
@@ -52,6 +53,9 @@ Source: "{#SourceRoot}\scripts\setup-client.ps1"; DestDir: "{app}\_setup"; Flags
 Source: "{#SourceRoot}\scripts\setup-lan-certificate.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsServerRole
 Source: "{#PostgreSqlInstallerPath}"; DestDir: "{app}\_setup"; DestName: "postgresql-17.12-4-windows-x64.exe"; Flags: ignoreversion; Check: IsServerRole
 Source: "{#PostgreSqlChecksumPath}"; DestDir: "{app}\_setup"; DestName: "postgresql-17.12-4-windows-x64.exe.sha256"; Flags: ignoreversion; Check: IsServerRole
+[Icons]
+Name: "{group}\Launcher Inspector"; Filename: "{app}\LauncherInspector\GameNet.Accounts.LauncherInspector.exe"; Check: IsServerRole
+
 [UninstallDelete]
 Type: files; Name: "{app}\ServerConnection.txt"
 [Code]
