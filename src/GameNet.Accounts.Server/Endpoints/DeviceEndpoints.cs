@@ -291,6 +291,9 @@ public static partial class DeviceEndpoints
             device.DisplayName,
             device.StaticIpAddress,
             device.IsEnabled,
+            device.IsEnabled
+                && device.LastSeenAtUtc is { } lastSeen
+                && DateTimeOffset.UtcNow - lastSeen <= TimeSpan.FromSeconds(90),
             device.EnrolledAtUtc is not null && device.DevicePublicKey is not null,
             device.LastSeenAtUtc,
             device.EnrolledAtUtc,

@@ -44,6 +44,7 @@
                 <DataGridTextColumn Header="نام کامپیوتر" Binding="{Binding DisplayName}" Width="*"/>
                 <DataGridTextColumn Header="IP" Binding="{Binding StaticIpAddress}" Width="170"/>
                 <DataGridCheckBoxColumn Header="فعال" Binding="{Binding IsEnabled}" Width="75"/>
+                <DataGridCheckBoxColumn Header="آنلاین" Binding="{Binding IsOnline}" Width="75"/>
                 <DataGridCheckBoxColumn Header="کلاینت ثبت شده" Binding="{Binding IsEnrolled}" Width="125"/>
                 <DataGridTextColumn Header="آخرین مشاهده" Binding="{Binding LastSeenAtUtc, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Width="170"/>
             </DataGrid.Columns>

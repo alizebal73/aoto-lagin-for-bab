@@ -16,6 +16,7 @@ public sealed record DeviceSummary(
     string DisplayName,
     string? StaticIpAddress,
     bool IsEnabled,
+    bool IsOnline,
     bool IsEnrolled,
     DateTimeOffset? LastSeenAtUtc,
     DateTimeOffset? EnrolledAtUtc,

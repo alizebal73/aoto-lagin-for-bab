@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace GameNet.Accounts.Client;
 
@@ -11,13 +12,20 @@ public partial class MainWindow : Window
     private ClientApiClient? _apiClient;
     private ClientDeviceIdentity? _identity;
     private readonly LauncherProcessService _launcherProcessService = new();
+    private readonly DispatcherTimer _heartbeatTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+    private bool _heartbeatInProgress;
     private readonly Dictionary<string, GameNet.Accounts.Contracts.ClientServiceItem> _assignedServices =
         new(StringComparer.OrdinalIgnoreCase);
 
     public MainWindow()
     {
         InitializeComponent();
-        Closed += (_, _) => _launcherProcessService.Dispose();
+        Closed += (_, _) =>
+        {
+            _heartbeatTimer.Stop();
+            _launcherProcessService.Dispose();
+        };
+        _heartbeatTimer.Tick += HeartbeatTimer_Tick;
         Loaded += async (_, _) => await InitializeClientAsync();
         Closed += (_, _) =>
         {
@@ -109,6 +117,42 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void HeartbeatTimer_Tick(object? sender, EventArgs e)
+    {
+        if (_heartbeatInProgress || _apiClient is null || _identity is null)
+        {
+            return;
+        }
+
+        _heartbeatInProgress = true;
+        try
+        {
+            // A signed service-list refresh doubles as a heartbeat and revalidates current allocations.
+            await LoadAssignedServicesAsync();
+        }
+        catch (ClientApiException exception) when (exception.Code == "device_reenrollment_required")
+        {
+            _heartbeatTimer.Stop();
+            await ReenrollAfterManagerResetAsync();
+        }
+        catch (ClientApiException exception)
+        {
+            SetDisconnected(exception.Message);
+        }
+        catch (HttpRequestException)
+        {
+            SetDisconnected("ارتباط امن با سرور مدیر قطع شده است؛ مجوزهای قدیمی اجرا نمی‌شوند.");
+        }
+        catch (CryptographicException)
+        {
+            SetDisconnected("امضای درخواست این کامپیوتر تأیید نشد.");
+        }
+        finally
+        {
+            _heartbeatInProgress = false;
+        }
+    }
+
     private async Task LoadAssignedServicesAsync()
     {
         if (_apiClient is null || _identity is null)
@@ -126,6 +170,7 @@ public partial class MainWindow : Window
         FooterText.Text = result.Services.Count == 0
             ? "برای این کامپیوتر هنوز هیچ سرویس یا اکانتی تخصیص داده نشده است."
             : $"{result.Services.Count} سرویس برای این کامپیوتر مجاز شده است.";
+        _heartbeatTimer.Start();
     }
 
     private void ShowAssignedServices(IReadOnlyList<GameNet.Accounts.Contracts.ClientServiceItem> services)
