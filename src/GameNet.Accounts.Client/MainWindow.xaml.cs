@@ -107,12 +107,11 @@ public partial class MainWindow : Window
             _ => string.Empty
         };
 
-        if (string.IsNullOrWhiteSpace(serviceId)
-            || !_assignedServices.TryGetValue(serviceId, out var service))
+        if (string.IsNullOrWhiteSpace(serviceId) || _identity is null || _apiClient is null)
         {
             MessageBox.Show(
-                "این سرویس برای این کامپیوتر تخصیص داده نشده است.",
-                "دسترسی غیرمجاز",
+                "هویت یا ارتباط این کامپیوتر آماده نیست.",
+                "عدم دسترسی",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
             return;
@@ -120,7 +119,47 @@ public partial class MainWindow : Window
 
         try
         {
+            // Never rely on the service list fetched at startup. Revalidate allocation
+            // and the currently enabled launcher profile immediately before execution.
+            var latest = await _apiClient.GetMyServicesAsync(_identity);
+            ShowAssignedServices(latest.Services);
+
+            var service = latest.Services.FirstOrDefault(item =>
+                string.Equals(item.ServiceId, serviceId, StringComparison.OrdinalIgnoreCase));
+
+            if (service is null)
+            {
+                MessageBox.Show(
+                    "مدیر این سرویس را غیرفعال کرده یا تخصیص آن را برداشته است.",
+                    "دسترسی غیرمجاز",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
             await _launcherProcessService.StartAsync(service);
+        }
+        catch (ClientApiException exception)
+        {
+            SetDisconnected(exception.Message);
+            MessageBox.Show(
+                "مجوز این کامپیوتر از سرور تأیید نشد؛ لانچر اجرا نشد.",
+                "عدم تأیید مجوز",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        catch (HttpRequestException)
+        {
+            SetDisconnected("ارتباط امن با سرور قطع است؛ اجرای لانچر متوقف شد.");
+            MessageBox.Show(
+                "سرور در دسترس نیست. برای جلوگیری از استفاده از مجوز قدیمی، لانچر اجرا نشد.",
+                "عدم ارتباط با سرور",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        catch (CryptographicException)
+        {
+            SetDisconnected("امضای درخواست این کامپیوتر تأیید نشد.");
         }
         catch (Exception exception) when (
             exception is InvalidOperationException
