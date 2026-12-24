@@ -26,6 +26,7 @@ $staging = "$destination.__new"
 $backup = "$destination.__previous"
 $serviceName = "GameNetAccountsServer"
 $script:hadExistingService = $false
+$newInstalled = $false
 $shortcutDirectory = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\GameNet"
 $desktopShortcutDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonDesktopDirectory)
 if ([string]::IsNullOrWhiteSpace($desktopShortcutDirectory)) { $desktopShortcutDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop) }
@@ -91,6 +92,7 @@ try {
     }
     if (Test-Path -LiteralPath $destination) { Move-Item -LiteralPath $destination -Destination $backup }
     Move-Item -LiteralPath $staging -Destination $destination
+    $newInstalled = $true
     $installedExe=Join-Path $destination $expectedExe
     New-Item -ItemType Directory -Path $shortcutDirectory -Force | Out-Null
     switch ($Role) {
@@ -114,8 +116,11 @@ try {
 catch {
     $installError=$_
     if ($Role -eq "Server") { Stop-AndRemoveServerService }
-    if (Test-Path -LiteralPath $destination) { Remove-Item -LiteralPath $destination -Recurse -Force -ErrorAction SilentlyContinue }
-    if (Test-Path -LiteralPath $backup) { Move-Item -LiteralPath $backup -Destination $destination }
+    if ($newInstalled -and (Test-Path -LiteralPath $destination)) { Remove-Item -LiteralPath $destination -Recurse -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $backup) {
+        if (Test-Path -LiteralPath $destination) { Remove-Item -LiteralPath $destination -Recurse -Force -ErrorAction SilentlyContinue }
+        Move-Item -LiteralPath $backup -Destination $destination
+    }
     if ($Role -eq "Server" -and $script:hadExistingService) {
         try { Start-InstalledServerService (Join-Path $destination $expectedExe) }
         catch { throw "Previous files were restored, but the previous service could not be restarted: $($_.Exception.Message). Original error: $($installError.Exception.Message)" }
