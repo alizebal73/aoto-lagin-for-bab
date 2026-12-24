@@ -1,3 +1,4 @@
+using System.IO;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -168,7 +169,7 @@ internal static class Program
     }
 
     private static string NormalizePin(string value) =>
-        new(value.Where(Uri.IsHexDigit).ToArray()).ToUpperInvariant();
+        new string(value.Where(Uri.IsHexDigit).ToArray()).ToUpperInvariant();
 
     private sealed record InspectorReport(DateTimeOffset CapturedAtUtc, string ProcessName,
         string PrivacyNote, IReadOnlyList<ProcessReport> Processes);

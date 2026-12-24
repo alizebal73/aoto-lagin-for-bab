@@ -14,7 +14,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameNet.Accounts.Client", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameNet.Accounts.Contracts.Tests", "tests\GameNet.Accounts.Contracts.Tests\GameNet.Accounts.Contracts.Tests.csproj", "{55EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A105}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameNet.Accounts.Server.Tests", "tests\GameNet.Accounts.Server.Tests\GameNet.Accounts.Server.Tests.csproj", "{66EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A106}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameNet.Accounts.Server.Tests", "tests\GameNet.Accounts.Server.Tests\GameNet.Accounts.Server.Tests.csproj", "{99EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A109}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameNet.Accounts.Security.Tests", "tests\GameNet.Accounts.Security.Tests\GameNet.Accounts.Security.Tests.csproj", "{77EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A107}"
 EndProject
@@ -54,10 +54,10 @@ Global
     {55EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A105}.Debug|Any CPU.Build.0 = Debug|Any CPU
     {55EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A105}.Release|Any CPU.ActiveCfg = Release|Any CPU
     {55EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A105}.Release|Any CPU.Build.0 = Release|Any CPU
-    {66EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A106}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-    {66EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A106}.Debug|Any CPU.Build.0 = Debug|Any CPU
-    {66EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A106}.Release|Any CPU.ActiveCfg = Release|Any CPU
-    {66EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A106}.Release|Any CPU.Build.0 = Release|Any CPU
+    {99EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A109}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {99EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A109}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {99EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A109}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {99EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A109}.Release|Any CPU.Build.0 = Release|Any CPU
     {77EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A107}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
     {77EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A107}.Debug|Any CPU.Build.0 = Debug|Any CPU
     {77EA5F0A-6F1B-44D9-A0C3-C7A7A4F2A107}.Release|Any CPU.ActiveCfg = Release|Any CPU
