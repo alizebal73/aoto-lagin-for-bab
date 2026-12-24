@@ -84,6 +84,10 @@ if ($null -ne $isAdministrator) {
 }
 
 $clientExe = Resolve-LocalExecutable -Path $ClientExecutablePath
+$clientShortcut = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\GameNet\GameNet Launcher.lnk"
+if (-not (Test-Path -LiteralPath $clientShortcut -PathType Leaf)) {
+    throw "GameNet Client Start Menu shortcut was not found. Install the Client role first: $clientShortcut"
+}
 $allowed = [System.Collections.Generic.List[string]]::new()
 $allowed.Add($clientExe)
 
@@ -119,7 +123,7 @@ try {
     $writer.WriteStartElement("Profile", "http://schemas.microsoft.com/AssignedAccess/2017/config")
     $writer.WriteAttributeString("Id", $profileId)
 
-    $writer.WriteStartElement("AllAppsList", "http://schemas.microsoft.com/AssignedAccess/2017/config")
+    $writer.WriteStartElement("AllAppList", "http://schemas.microsoft.com/AssignedAccess/2017/config")
     $writer.WriteStartElement("AllowedApps", "http://schemas.microsoft.com/AssignedAccess/2017/config")
 
     foreach ($exe in $allowed) {
@@ -138,7 +142,29 @@ try {
     }
 
     $writer.WriteEndElement() # AllowedApps
-    $writer.WriteEndElement() # AllAppsList
+    $writer.WriteEndElement() # AllAppList
+
+    $startLayout = @'
+<LayoutModificationTemplate xmlns:defaultlayout="http://schemas.microsoft.com/Start/2014/FullDefaultLayout"
+    xmlns:start="http://schemas.microsoft.com/Start/2014/StartLayout"
+    xmlns="http://schemas.microsoft.com/Start/2014/LayoutModification" Version="1">
+  <LayoutOptions StartTileGroupCellWidth="6" />
+  <DefaultLayoutOverride>
+    <StartLayoutCollection>
+      <defaultlayout:StartLayout GroupCellWidth="6">
+        <start:Group Name="GameNet">
+          <start:DesktopApplicationTile Size="2x2" Column="0" Row="0"
+              DesktopApplicationLinkPath="%ALLUSERSPROFILE%\Microsoft\Windows\Start Menu\Programs\GameNet\GameNet Launcher.lnk" />
+        </start:Group>
+      </defaultlayout:StartLayout>
+    </StartLayoutCollection>
+  </DefaultLayoutOverride>
+</LayoutModificationTemplate>
+'@
+
+    $writer.WriteStartElement("StartLayout", "http://schemas.microsoft.com/AssignedAccess/2017/config")
+    $writer.WriteCData($startLayout)
+    $writer.WriteEndElement()
 
     $writer.WriteStartElement("Taskbar", "http://schemas.microsoft.com/AssignedAccess/2017/config")
     $writer.WriteAttributeString("ShowTaskbar", "true")

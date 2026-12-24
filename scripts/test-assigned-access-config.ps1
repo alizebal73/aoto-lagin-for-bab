@@ -7,10 +7,22 @@ $accountName = "GNKioskCI" + ([guid]::NewGuid().ToString("N").Substring(0, 8))
 $passwordText = "Aa!" + [guid]::NewGuid().ToString("N") + "9z#"
 $securePassword = ConvertTo-SecureString $passwordText -AsPlainText -Force
 $createdUser = $false
+$shortcutDirectory = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\GameNet"
+$clientShortcut = Join-Path $shortcutDirectory "GameNet Launcher.lnk"
+$createdShortcut = $false
 
 try {
     New-LocalUser -Name $accountName -Password $securePassword -PasswordNeverExpires -AccountNeverExpires -Description "GameNet kiosk CI" | Out-Null
     $createdUser = $true
+
+    New-Item -ItemType Directory -Path $shortcutDirectory -Force | Out-Null
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($clientShortcut)
+    $shortcut.TargetPath = Join-Path $env:WINDIR "System32\notepad.exe"
+    $shortcut.WorkingDirectory = Join-Path $env:WINDIR "System32"
+    $shortcut.Save()
+    [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($shell)
+    $createdShortcut = $true
 
     $clientPath = Join-Path $env:WINDIR "System32\notepad.exe"
     $allowedPath = Join-Path $env:WINDIR "System32\cmd.exe"
@@ -44,7 +56,7 @@ try {
         throw "Assigned Access XML does not target the expected standard local user."
     }
 
-    $appNodes = $xml.SelectNodes("/aa:AssignedAccessConfiguration/aa:Profiles/aa:Profile/aa:AllAppsList/aa:AllowedApps/aa:App", $namespace)
+    $appNodes = $xml.SelectNodes("/aa:AssignedAccessConfiguration/aa:Profiles/aa:Profile/aa:AllAppList/aa:AllowedApps/aa:App", $namespace)
     if ($appNodes.Count -ne 2) {
         throw "Assigned Access XML should contain exactly two approved executable entries; found $($appNodes.Count)."
     }
@@ -66,6 +78,19 @@ try {
         throw "The GameNet client was not marked as the auto-launch application."
     }
 
+    $startLayoutNode = $xml.SelectSingleNode("/aa:AssignedAccessConfiguration/aa:Profiles/aa:Profile/aa:StartLayout", $namespace)
+    if ($null -eq $startLayoutNode) {
+        throw "Assigned Access restricted-user profile is missing its required StartLayout node."
+    }
+
+    [xml]$startLayout = $startLayoutNode.InnerText
+    $startNamespace = [System.Xml.XmlNamespaceManager]::new($startLayout.NameTable)
+    $startNamespace.AddNamespace("start", "http://schemas.microsoft.com/Start/2014/StartLayout")
+    $pinnedClient = $startLayout.SelectSingleNode("//start:DesktopApplicationTile", $startNamespace)
+    if ($null -eq $pinnedClient -or $pinnedClient.GetAttribute("DesktopApplicationLinkPath") -notlike "*GameNet Launcher.lnk") {
+        throw "The GameNet client Start Menu shortcut was not pinned in StartLayout."
+    }
+
     Write-Host "Assigned Access XML generator test passed." -ForegroundColor Green
 }
 finally {
@@ -75,6 +100,10 @@ finally {
 
     if ($createdUser) {
         Remove-LocalUser -Name $accountName -ErrorAction SilentlyContinue
+    }
+
+    if ($createdShortcut -and (Test-Path -LiteralPath $clientShortcut)) {
+        Remove-Item -LiteralPath $clientShortcut -Force -ErrorAction SilentlyContinue
     }
 
     $securePassword.Dispose()
