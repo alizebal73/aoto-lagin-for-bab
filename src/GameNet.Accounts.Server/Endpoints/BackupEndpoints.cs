@@ -173,7 +173,8 @@ public static class BackupEndpoints
             && !await db.Devices.AnyAsync(cancellationToken)
             && !await db.Assignments.AnyAsync(cancellationToken)
             && !await db.LauncherProfiles.AnyAsync(cancellationToken)
-            && !await db.AuditEvents.AnyAsync(cancellationToken);
+            && !await db.AuditEvents.AnyAsync(cancellationToken)
+            && !await db.DeviceRequestNonces.AnyAsync(cancellationToken);
 
         if (!isEmpty)
         {

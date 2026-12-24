@@ -29,6 +29,40 @@ if ($Role -eq "Server") {
     }
 }
 
+if ($Role -eq "Server") {
+    $serviceName = "GameNetAccountsServer"
+
+    $legacyTask = Get-ScheduledTask -TaskName $serviceName -ErrorAction SilentlyContinue
+    if ($null -ne $legacyTask) {
+        Stop-ScheduledTask -TaskName $serviceName -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $serviceName -Confirm:$false -ErrorAction SilentlyContinue
+    }
+
+    $existingService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+    if ($null -ne $existingService) {
+        Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue
+        for ($attempt = 0; $attempt -lt 30; $attempt++) {
+            $current = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+            if ($null -eq $current -or $current.Status -eq "Stopped") { break }
+            Start-Sleep -Milliseconds 500
+        }
+
+        $current = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+        if ($null -ne $current -and $current.Status -ne "Stopped") {
+            throw "The existing GameNet Accounts Server service did not stop; files were not replaced."
+        }
+
+        & sc.exe delete $serviceName | Out-Null
+        for ($attempt = 0; $attempt -lt 30; $attempt++) {
+            if (-not (Get-Service -Name $serviceName -ErrorAction SilentlyContinue)) { break }
+            Start-Sleep -Milliseconds 500
+        }
+        if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
+            throw "The previous GameNet Accounts Server service is still being removed; files were not replaced."
+        }
+    }
+}
+
 $destination = Join-Path $InstallRoot $Role
 New-Item -ItemType Directory -Path $destination -Force | Out-Null
 Copy-Item -Path (Join-Path $source "*") -Destination $destination -Recurse -Force

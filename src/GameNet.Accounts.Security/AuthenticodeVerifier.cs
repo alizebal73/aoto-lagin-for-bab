@@ -83,8 +83,10 @@ public static class AuthenticodeVerifier
 
         VerifyTrust(fullPath, stream.SafeFileHandle);
 
-        using var signer = X509CertificateLoader.LoadCertificateFromSignedFile(fullPath);
-        var certificateBytes = signer.Export(X509ContentType.Cert);
+#pragma warning disable SYSLIB0057 // WinVerifyTrust validates the executable; this API extracts its embedded Authenticode signer certificate.
+        using var signer = X509Certificate.CreateFromSignedFile(fullPath);
+#pragma warning restore SYSLIB0057
+        var certificateBytes = signer.GetRawCertData();
         var hash = SHA256.HashData(certificateBytes);
 
         try

@@ -112,9 +112,20 @@ public static class ClientEndpoints
         if (dbFactory is null) return DatabaseNotConfigured();
 
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        // Revoke access immediately when either the assignment or managed account is disabled.
+        // Also fail closed if an inconsistent service/account pair is ever found in the database.
         var serviceIds = await db.Assignments.AsNoTracking()
-            .Where(item => item.DeviceId == device.DeviceId && item.IsEnabled)
-            .Select(item => item.ServiceId).Distinct().ToListAsync(cancellationToken);
+            .Join(
+                db.Accounts.AsNoTracking().Where(account => account.IsEnabled),
+                assignment => assignment.AccountId,
+                account => account.Id,
+                (assignment, account) => new { assignment, account })
+            .Where(item => item.assignment.DeviceId == device.DeviceId
+                && item.assignment.IsEnabled
+                && item.assignment.ServiceId == item.account.ServiceId)
+            .Select(item => item.assignment.ServiceId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
         var profiles = await db.LauncherProfiles.AsNoTracking()
             .Where(item => item.IsEnabled && serviceIds.Contains(item.ServiceId))
             .ToDictionaryAsync(item => item.ServiceId, StringComparer.OrdinalIgnoreCase, cancellationToken);

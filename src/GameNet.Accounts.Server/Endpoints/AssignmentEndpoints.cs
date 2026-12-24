@@ -65,6 +65,8 @@ public static class AssignmentEndpoints
                 item => item.assignment.AccountId,
                 account => account.Id,
                 (item, account) => new { item.assignment, item.device, account })
+            .Where(item => item.account.IsEnabled
+                && item.assignment.ServiceId == item.account.ServiceId)
             .OrderBy(item => item.device.StationCode)
             .ThenBy(item => item.assignment.ServiceId)
             .ToListAsync(cancellationToken);
