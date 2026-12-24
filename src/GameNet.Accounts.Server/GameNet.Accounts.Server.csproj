@@ -9,5 +9,6 @@
     <ProjectReference Include="..\GameNet.Accounts.Security\GameNet.Accounts.Security.csproj" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
   </ItemGroup>
 </Project>

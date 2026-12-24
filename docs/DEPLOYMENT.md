@@ -47,7 +47,7 @@ Connection String در ورودی مخفی دریافت و با DPAPI LocalMachi
 .\scripts\install.ps1 -Role Admin -PublishDirectory .\artifacts\publish\Admin
 ```
 
-Server با Task Scheduler و حساب SYSTEM در زمان بوت اجرا می‌شود؛ این نسخه هنوز Windows Service واقعی نیست.
+Server به‌عنوان Windows Service واقعی با حساب LocalSystem و Startup خودکار نصب می‌شود. Recovery action آن نیز پس از خطا، سرویس را Restart می‌کند.
 
 ## ۴. فعال‌سازی TLS LAN
 
@@ -131,5 +131,5 @@ Restore فقط روی دیتابیس خالی یا دیتابیسی که فقط 
 - Steam Guard هنوز باید از مسیر مدیر و به‌صورت دستی تکمیل شود.
 - MFA ایمیلی خودکار با حالت کاملاً آفلاین سازگار نیست.
 - WPF به‌تنهایی Kiosk نیست؛ روی کیس مشتری بدون سیاست OS-level و آزمون Kiosk مستقر نکن.
-- Task Scheduler جایگزین Windows Service رسمی است، نه همان چیز.
+- سرویس با نام GameNetAccountsServer نصب می‌شود و در حذف برنامه، دیتابیس و اسرار باقی می‌مانند.
 - Restore، TLS و نصب باید ابتدا روی سیستم آزمایشی واقعی تمرین شوند.

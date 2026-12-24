@@ -28,7 +28,7 @@
 - جریان Steam Guard و ورود کد توسط مدیر هنوز تکمیل نشده است.
 - خواندن خودکار ایمیل MFA با حالت کاملاً آفلاین سازگار نیست.
 - کلاینت WPF به‌تنهایی Kiosk ویندوز نیست؛ Assigned Access/Shell Launcher/AppLocker و آزمون سیستم‌عامل لازم است.
-- نصب فعلی سرور با Task Scheduler و حساب SYSTEM است، نه Windows Service واقعی.
+- سرور با Windows Service واقعی و حساب LocalSystem، شروع خودکار و Recovery actions نصب می‌شود.
 - MSI/Setup گرافیکی با Next/Back/Cancel، ارتقا و rollback هنوز ساخته نشده است.
 - DPAPI و recovery key برای کلیدهای اصلی گاوصندوق سرور، آزمون واقعی Restore و ممیزی امنیتی مستقل باقی مانده‌اند.
 
@@ -73,7 +73,7 @@
 .\scripts\install.ps1 -Role Admin -PublishDirectory .\artifacts\publish\Admin
 ```
 
-سرور با Task Scheduler و حساب SYSTEM در زمان بوت اجرا می‌شود. این مورد هنوز Windows Service واقعی نیست.
+سرور به‌عنوان Windows Service واقعی با حساب LocalSystem و شروع خودکار اجرا می‌شود؛ Recovery actions نیز پس از خطا سرویس را Restart می‌کنند.
 
 ۴. گواهی داخلی LAN بساز:
 

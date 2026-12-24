@@ -39,7 +39,7 @@ $certificateParams = @{
 }
 $certificate = New-SelfSignedCertificate @certificateParams
 
-# The scheduled server process runs as LocalSystem. Grant it read-only access
+# The Windows Service runs as LocalSystem. Grant it read-only access
 # to the non-exportable machine private key so Kestrel can load the certificate.
 $rsaPrivateKey = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($certificate)
 try {

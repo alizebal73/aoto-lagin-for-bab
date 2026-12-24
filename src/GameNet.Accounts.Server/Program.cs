@@ -13,6 +13,10 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Host.UseWindowsService(options =>
+{
+    options.ServiceName = "GameNet Accounts Server";
+});
 
 // The manager API is loopback-only. A separate HTTPS listener is exposed on the
 // configured private LAN IP only when a valid local certificate pin is configured.

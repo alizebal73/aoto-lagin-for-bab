@@ -49,14 +49,41 @@ New-Item -ItemType Directory -Path $shortcutDirectory -Force | Out-Null
 
 switch ($Role) {
     "Server" {
-        $taskName = "GameNetAccountsServer"
-        Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-        $action = New-ScheduledTaskAction -Execute $installedExe -WorkingDirectory $destination
-        $trigger = New-ScheduledTaskTrigger -AtStartup
-        $systemPrincipal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
-        $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -RestartCount 20 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
-        Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $systemPrincipal -Settings $settings -Description "GameNet Accounts local API" -Force | Out-Null
-        Start-ScheduledTask -TaskName $taskName
+        $serviceName = "GameNetAccountsServer"
+        $legacyTask = Get-ScheduledTask -TaskName $serviceName -ErrorAction SilentlyContinue
+        if ($null -ne $legacyTask) {
+            Stop-ScheduledTask -TaskName $serviceName -ErrorAction SilentlyContinue
+            Unregister-ScheduledTask -TaskName $serviceName -Confirm:$false -ErrorAction SilentlyContinue
+        }
+
+        $existingService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+        if ($null -ne $existingService) {
+            Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue
+            for ($attempt = 0; $attempt -lt 20; $attempt++) {
+                $current = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+                if ($null -eq $current -or $current.Status -eq "Stopped") { break }
+                Start-Sleep -Milliseconds 500
+            }
+            & sc.exe delete $serviceName | Out-Null
+            Start-Sleep -Seconds 2
+        }
+
+        $binaryPath = '"' + $installedExe + '"'
+        New-Service -Name $serviceName -BinaryPathName $binaryPath -DisplayName "GameNet Accounts Server" -Description "Local GameNet account management API" -StartupType Automatic | Out-Null
+        & sc.exe failure $serviceName reset= 86400 actions= restart/60000/restart/60000/restart/60000 | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Could not configure Windows Service recovery actions." }
+
+        Start-Service -Name $serviceName
+        $started = $false
+        for ($attempt = 0; $attempt -lt 20; $attempt++) {
+            $current = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+            if ($null -ne $current -and $current.Status -eq "Running") {
+                $started = $true
+                break
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        if (-not $started) { throw "GameNet Accounts Server Windows Service did not reach Running state." }
     }
     "Admin" {
         New-GameNetShortcut -ShortcutPath (Join-Path $shortcutDirectory "Manager.lnk") -TargetPath $installedExe -WorkingDirectory $destination -Description "GameNet manager dashboard"

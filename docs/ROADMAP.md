@@ -48,7 +48,7 @@
 - [x] CI ویندوزی تعریف شده
 - [x] Build/Test/Publish سبز برای آخرین HEAD `ee69ee2`
 - [ ] Kiosk واقعی/OS-level برای کیس مشتری
-- [ ] Windows Service واقعی
+- [x] Windows Service واقعی با LocalSystem و recovery actions
 - [ ] MSI/Setup کامل و upgrade/rollback
 - [ ] تست عملی backup/restore و LAN
 - [ ] ممیزی امنیتی و تست ترافیک

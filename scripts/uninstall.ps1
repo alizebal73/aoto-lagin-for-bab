@@ -15,14 +15,20 @@ $roles = if ($Role -eq "All") { @("Server", "Admin", "Client") } else { @($Role)
 $shortcutDirectory = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\GameNet"
 foreach ($item in $roles) {
     if ($item -eq "Server") {
-        $taskName = "GameNetAccountsServer"
-        Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-        for ($attempt = 0; $attempt -lt 10; $attempt++) {
-            $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-            if ($null -eq $task -or $task.State -ne "Running") { break }
+        $serviceName = "GameNetAccountsServer"
+        Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue
+        for ($attempt = 0; $attempt -lt 20; $attempt++) {
+            $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+            if ($null -eq $service -or $service.Status -eq "Stopped") { break }
             Start-Sleep -Milliseconds 500
         }
-        Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+        & sc.exe delete $serviceName | Out-Null
+
+        $legacyTask = Get-ScheduledTask -TaskName $serviceName -ErrorAction SilentlyContinue
+        if ($null -ne $legacyTask) {
+            Stop-ScheduledTask -TaskName $serviceName -ErrorAction SilentlyContinue
+            Unregister-ScheduledTask -TaskName $serviceName -Confirm:$false -ErrorAction SilentlyContinue
+        }
     }
 
     $directory = Join-Path $InstallRoot $item

@@ -39,7 +39,13 @@
 - credential grant و ورود خودکار لانچر
 - Steam Guard و MFA عملیاتی
 - Kiosk واقعی در سطح Windows
-- Windows Service و MSI/Setup رسمی
+- MSI/Setup گرافیکی رسمی با upgrade/rollback
 - ممیزی امنیتی مستقل و آزمون عملی روی سخت‌افزار گیم‌نت
 
 هیچ ادعای جلوگیری صددرصدی از سرقت رمز مجاز نیست؛ در هر وضعیت مبهم باید fail-closed عمل شود.
+
+
+## سرویس ویندوز
+- API به‌صورت Windows Service واقعی اجرا می‌شود و LocalSystem را برای DPAPI LocalMachine و کلید خصوصی TLS استفاده می‌کند.
+- نام سرویس GameNetAccountsServer است؛ Startup روی Automatic و Recovery action روی Restart تنظیم می‌شود.
+- حذف سرویس نباید دیتابیس PostgreSQL، فایل DPAPI، کلیدها، گواهی TLS یا backup را پاک کند.

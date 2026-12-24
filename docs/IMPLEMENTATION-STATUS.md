@@ -33,7 +33,7 @@
 - [x] اسکریپت تنظیم DPAPI اتصال دیتابیس
 - [x] اسکریپت ساخت/اعتماد گواهی TLS و تنظیم Firewall
 - [x] اسکریپت نصب/حذف Server/Admin/Client
-- [x] اجرای Server هنگام بوت از Task Scheduler با SYSTEM
+- [x] اجرای Server به‌صورت Windows Service با حساب LocalSystem و Recovery actions
 - [x] انتشار self-contained Windows x64
 - [x] GitHub Actions برای Build/Test/Publish ویندوزی
 
@@ -57,7 +57,7 @@
 - [x] Windows Build/Test/Publish سبز و Artifact `GameNet-Windows-x64` بارگذاری شده
 - [ ] آزمون عملی TLS روی کیس مدیر و مشتری
 - [ ] آزمون واقعی backup/restore روی دیتابیس تازه
-- [ ] Windows Service واقعی به‌جای Task Scheduler
+
 - [ ] MSI/Setup گرافیکی با Next/Back/Cancel، انتخاب مسیر، upgrade و rollback
 - [ ] ممیزی امنیتی مستقل
 
