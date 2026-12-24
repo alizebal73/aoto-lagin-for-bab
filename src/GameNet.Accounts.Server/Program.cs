@@ -412,11 +412,6 @@ static bool IsLoopback(HttpContext context)
 static IResult UnauthorizedResult(ApiError error) =>
     Results.Json(error, statusCode: StatusCodes.Status401Unauthorized);
 
-public partial class Program
-{
-}
-
-
 static string? NormalizeThumbprint(string? value)
 {
     if (string.IsNullOrWhiteSpace(value)) return null;
@@ -482,4 +477,8 @@ static bool IsPrivateIpv4(IPAddress address)
     return bytes[0] == 10
         || (bytes[0] == 172 && bytes[1] is >= 16 and <= 31)
         || (bytes[0] == 192 && bytes[1] == 168);
+}
+
+public partial class Program
+{
 }
