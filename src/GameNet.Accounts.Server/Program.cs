@@ -15,7 +15,7 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseWindowsService(options =>
 {
-    options.ServiceName = "GameNet Accounts Server";
+    options.ServiceName = "GameNetAccountsServer";
 });
 
 // The manager API is loopback-only. A separate HTTPS listener is exposed on the

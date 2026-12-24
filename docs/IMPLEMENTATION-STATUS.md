@@ -33,7 +33,7 @@
 - [x] اسکریپت تنظیم DPAPI اتصال دیتابیس
 - [x] اسکریپت ساخت/اعتماد گواهی TLS و تنظیم Firewall
 - [x] اسکریپت نصب/حذف Server/Admin/Client
-- [x] اجرای Server به‌صورت Windows Service با حساب LocalSystem و Recovery actions
+- [x] اجرای Server به‌صورت Windows Service با نام داخلی `GameNetAccountsServer`، حساب LocalSystem و Recovery actions
 - [x] انتشار self-contained Windows x64
 - [x] GitHub Actions برای Build/Test/Publish ویندوزی
 - [x] تست مهاجرت EF Core و احراز دستگاه/جلوگیری از replay روی PostgreSQL 17 در CI
