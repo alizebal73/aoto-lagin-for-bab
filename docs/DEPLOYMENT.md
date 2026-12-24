@@ -103,7 +103,11 @@ Server با Task Scheduler و حساب SYSTEM در زمان بوت اجرا می
 
 در این مرحله هنوز username/password به لانچر وارد نمی‌شود.
 
-## ۷. پشتیبان‌گیری
+## ۷. بررسی Kiosk کیس مشتری
+
+پیش از استقرار بدون نظارت، روی هر کیس مشتری اجرا کن: inspect-kiosk-readiness.ps1 -OutputPath kiosk-readiness.json. این اسکریپت فقط Edition/Build و featureهای Kiosk را گزارش می‌دهد. روی Windows Pro باید Assigned Access restricted user experience را ارزیابی کنی؛ Shell Launcher برای Pro نیست. هیچ Policy را از طریق این اسکریپت تغییر نده.
+
+## ۸. پشتیبان‌گیری
 
 از منوی «پشتیبان‌گیری و بازیابی» یک فایل `.gnbackup` با رمز مستقل حداقل ۱۶ نویسه بساز. رمز پشتیبان را جدا از فایل نگهداری کن.
 

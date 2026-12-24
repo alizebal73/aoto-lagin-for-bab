@@ -2,41 +2,56 @@
 
 ## وضعیت فعلی
 
-کلاینت WPF در این نسخه فقط یک لانچر تمام‌صفحه/محدود در سطح رابط کاربری نیست و هنوز سیاست OS-level برای بستن کامل ویندوز روی یک برنامه نصب نمی‌کند. حتی اگر پنجره تمام‌صفحه و TopMost باشد، کاربر می‌تواند از میانبرها، Task Manager، Explorer یا ابزارهای دیگر ویندوز خارج شود.
+کلاینت WPF در این نسخه فقط یک برنامه در سطح رابط کاربری است و به‌تنهایی Windows Kiosk یا مرز امنیتی نیست. Fullscreen/TopMost بودن، Task Manager، Explorer، میانبرهای سیستمی یا اجرای ابزارهای دیگر را مسدود نمی‌کند.
 
-بنابراین **تا تکمیل و آزمون سیاست Kiosk، کلاینت برای استفاده بدون نظارت روی کیس مشتری آماده نهایی نیست**.
+بنابراین تا تکمیل و آزمون سیاست OS-level، کلاینت برای استفاده بدون نظارت روی کیس مشتری آماده نهایی نیست.
 
-## اصول طراحی
+## تفاوت Windows Pro و Enterprise
 
-1. مشتری باید با یک حساب Windows استاندارد و غیر Administrator وارد شود.
-2. Admin ویندوز و حساب سرویس سرور باید جدا بمانند.
-3. فایل‌های برنامه در Program Files نصب شوند؛ کاربر مشتری فقط Read/Execute داشته باشد.
-4. اسرار، دیتابیس، گواهی خصوصی و backup در پروفایل مشتری یا پوشه نصب قرار نگیرند.
-5. محدودیت اجرای برنامه‌ها باید در سطح Windows policy اعمال شود؛ WPF به‌تنهایی مرز امنیتی نیست.
-6. خاموش‌کردن Kiosk یا خروج مدیریتی باید فقط با حساب ویندوز مدیر گیم‌نت ممکن باشد.
-7. سیاست باید راه بازیابی محلی داشته باشد تا خرابی کلاینت باعث قفل‌شدن کیس نشود.
+برای کیس‌های مشتری که Windows 10 Pro دارند:
 
-## وابستگی به Windows Edition
+- Assigned Access در Windows Pro پشتیبانی می‌شود.
+- حالت single-app در Assigned Access برای UWP/Microsoft Edge است؛ برای کلاینت WPF باید حالت restricted user experience / multi-app بررسی شود.
+- Shell Launcher روی Windows Pro پشتیبانی نمی‌شود؛ برای آن Windows Enterprise، Education یا IoT Enterprise لازم است.
 
-قابلیت‌های Assigned Access، Shell Launcher، Keyboard Filter و AppLocker از نظر نسخه و Edition ویندوز شرایط متفاوتی دارند. قبل از اعمال هر سیاست باید Edition، Build و قابلیت‌های واقعاً نصب‌شده روی هر کیس بررسی شوند. نباید فرض کرد یک تنظیم مخصوص Enterprise روی Windows Pro هم اجرا می‌شود.
+برای کیس مدیر با Windows Enterprise/LTSC، Shell Launcher از نظر Edition قابل بررسی است؛ اما لازم نیست مدیر در Kiosk محدود شود.
 
-مرجع رسمی برای بررسی:
-- [Assigned Access](https://learn.microsoft.com/windows/configuration/assigned-access/)
-- [Shell Launcher](https://learn.microsoft.com/windows/configuration/shell-launcher/)
-- [AppLocker](https://learn.microsoft.com/windows/security/application-security/application-control/app-control-for-business/applocker/)
+منابع رسمی:
+- Assigned Access و Editionهای پشتیبانی‌شده: https://learn.microsoft.com/en-us/windows/configuration/assigned-access/overview
+- مقایسه Single-app و Multi-app Kiosk: https://learn.microsoft.com/windows/configuration/kiosk/
+- Shell Launcher و Editionهای پشتیبانی‌شده: https://learn.microsoft.com/en-us/windows/configuration/kiosk-shelllauncher
+- Assigned Access CSP و محدودیت Shell Launcher روی Pro: https://learn.microsoft.com/windows/client-management/mdm/assignedaccess-csp
 
-## مراحل پذیرش Kiosk
+## تشخیص بدون تغییر تنظیمات
 
-- [ ] ثبت Edition/Build دقیق ویندوز هر کیس
-- [ ] ایجاد حساب محلی استاندارد GameNetPlayer
-- [ ] تعیین روش Kiosk پشتیبانی‌شده برای همان Edition
-- [ ] محدودکردن اجرای PowerShell، CMD، Registry Editor، Task Manager و برنامه‌های غیرمجاز، بدون مسدودکردن اجزای لازم ویندوز
-- [ ] تعیین shell یا Assigned Access برای GameNet Client
-- [ ] تعریف راه خروج/تعمیر فقط برای مدیر
-- [ ] آزمون Alt+Tab، Win، Ctrl+Shift+Esc، Ctrl+Alt+Del، Explorer، Run، PowerShell، نصب برنامه و خروج از حساب
-- [ ] آزمون بعد از Restart، قطع شبکه، توقف سرور و Crash کلاینت
-- [ ] تأیید اینکه مدیر می‌تواند با حساب مجزا وارد ویندوز و تعمیر کند
+روی هر کیس مشتری، PowerShell را با Administrator اجرا کن:
 
-## نکته امنیتی
+    .\scripts\inspect-kiosk-readiness.ps1 -OutputPath .\kiosk-readiness.json
 
-هیچ‌کدام از این تنظیمات در این مرحله خودکار اعمال نمی‌شوند؛ اعمال اشتباه Shell یا AppLocker ممکن است کیس را غیرقابل استفاده کند. ابتدا Edition/Build را ثبت و یک کیس آزمایشی را خارج از ساعات کار آماده و تست می‌کنیم، سپس سیاست را روی بقیه کیس‌ها منتشر می‌کنیم.
+این اسکریپت فقط Edition، Build، feature state، وضعیت AppIDSvc و کاربر فعلی را می‌خواند و JSON می‌سازد. هیچ حسابی ایجاد نمی‌کند و هیچ Kiosk/Firewall/Registry/Policy را تغییر نمی‌دهد.
+
+## مسیر پیشنهادی برای کیس‌های Pro
+
+1. یک حساب محلی استاندارد و غیر Administrator مخصوص مشتری بساز.
+2. از Assigned Access در حالت restricted user experience (multi-app) استفاده کن؛ فقط GameNet Client، لانچرهای مجاز و پردازش‌های لازم را در فهرست قرار بده.
+3. حساب مدیر ویندوز را جدا نگه دار و دسترسی آن را برای تعمیر حفظ کن.
+4. اگر به جای دسکتاپ محدود، جایگزینی کامل Explorer لازم است، Windows Pro کافی نیست؛ نسخه پشتیبانی‌شده Enterprise/Education/IoT لازم خواهد بود.
+5. قبل از انتشار روی همه کیس‌ها، یک PC آزمایشی را خارج از ساعات کاری تنظیم کن.
+
+## مسیر پیشنهادی برای Enterprise
+
+Shell Launcher می‌تواند برنامه Win32 را به‌جای Explorer اجرا کند؛ اما Shell Launcher به‌تنهایی اجرای سایر برنامه‌ها را مسدود نمی‌کند. باید با سیاست application control مناسب و آزمون دقیق تکمیل شود.
+
+## معیار پذیرش
+
+- [ ] Edition/Build هر کیس ثبت شده است.
+- [ ] حساب استاندارد مشتری و حساب مدیر جدا هستند.
+- [ ] کلاینت فقط به‌عنوان برنامه مجاز اجرا می‌شود.
+- [ ] Task Manager، Explorer، Run، PowerShell و برنامه‌های غیرمجاز مطابق سیاست محدود شده‌اند.
+- [ ] راه خروج اضطراری مدیر کار می‌کند.
+- [ ] Alt+Tab، کلید Windows، Ctrl+Shift+Esc، Ctrl+Alt+Del، Restart، Crash کلاینت و قطع سرور آزمایش شده‌اند.
+- [ ] مدیر می‌تواند مستقل از حساب مشتری وارد ویندوز شود و تعمیر کند.
+
+## هشدار
+
+در این مرحله هیچ سیاست Kiosk به‌صورت خودکار اعمال نمی‌شود. اعمال اشتباه Assigned Access یا Shell Launcher ممکن است کاربر را از سیستم بیرون نگه دارد؛ اول یک کیس آزمایشی، سپس rollout.

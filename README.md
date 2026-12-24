@@ -137,6 +137,10 @@
 - Firewall اسکریپت نصب، خروجی عمومی خود فایل‌های اجرایی GameNet را مسدود می‌کند؛ لانچرهای Steam/Epic/Zula و خود بازی‌ها جدا هستند و ممکن است برای ورود/بازی اینترنت لازم داشته باشند.
 - رمز یا کد MFA در این نسخه به کلاینت تحویل داده نمی‌شود.
 
+## تشخیص آمادگی Kiosk
+
+روی هر کیس مشتری با PowerShell Administrator اجرا کن: inspect-kiosk-readiness.ps1 -OutputPath kiosk-readiness.json. این فرمان فقط Edition/Build و قابلیت‌های Kiosk را می‌خواند و هیچ Policy را تغییر نمی‌دهد. برای Windows Pro مسیر Assigned Access restricted user experience را بررسی کن؛ Shell Launcher روی Pro پشتیبانی نمی‌شود.
+
 ## مستندات تکمیلی
 
 - [نقشه راه](docs/ROADMAP.md)
