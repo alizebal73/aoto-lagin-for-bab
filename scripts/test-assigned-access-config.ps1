@@ -9,7 +9,7 @@ $securePassword = ConvertTo-SecureString $passwordText -AsPlainText -Force
 $createdUser = $false
 
 try {
-    New-LocalUser -Name $accountName -Password $securePassword -PasswordNeverExpires -AccountNeverExpires -Description "Temporary GameNet Assigned Access generator CI test" | Out-Null
+    New-LocalUser -Name $accountName -Password $securePassword -PasswordNeverExpires -AccountNeverExpires -Description "GameNet kiosk CI" | Out-Null
     $createdUser = $true
 
     $clientPath = Join-Path $env:WINDIR "System32\notepad.exe"
