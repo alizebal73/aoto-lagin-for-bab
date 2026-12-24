@@ -101,6 +101,7 @@ $private=($b[0] -eq 10)-or($b[0] -eq 172 -and $b[1] -ge 16 -and $b[1] -le 31)-or
 if(-not $private){throw "Server address must be a private LAN address."}
 foreach($required in @((Join-Path $PublishRoot "Server\GameNet.Accounts.Server.exe"),(Join-Path $PublishRoot "Admin\GameNet.Accounts.Admin.exe"))){if(-not(Test-Path -LiteralPath $required -PathType Leaf)){throw "A required Server/Admin publish file is missing."}}
 Install-Database $PostgreSqlInstallerPath
+if (Test-Path -LiteralPath $PostgreSqlInstallerPath) { Remove-Item -LiteralPath $PostgreSqlInstallerPath -Force }
 $installer=Join-Path $PSScriptRoot "install.ps1";$tls=Join-Path $PSScriptRoot "setup-lan-certificate.ps1"
 if(-not(Test-Path -LiteralPath $installer)-or-not(Test-Path -LiteralPath $tls)){throw "An internal setup script is missing."}
 & $installer -Role Server -PublishDirectory (Join-Path $PublishRoot "Server") -InstallRoot $InstallRoot
