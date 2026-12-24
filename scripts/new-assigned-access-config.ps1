@@ -62,7 +62,7 @@ if (-not (Get-Command Get-LocalUser -ErrorAction SilentlyContinue)) {
 
 $accountName = $CustomerAccount.Trim()
 if ($accountName.Contains("\")) {
-    $parts = $accountName.Split("\")
+    $parts = $accountName.Split([char]92)
     if ($parts.Count -ne 2 -or $parts[0] -notin @(".", $env:COMPUTERNAME)) {
         throw "Only an existing local account is supported. Use .\GameNetPlayer or COMPUTERNAME\GameNetPlayer."
     }
@@ -75,7 +75,7 @@ if (-not $localUser.Enabled) {
 }
 
 $administratorGroup = Get-LocalGroup -SID ([System.Security.Principal.SecurityIdentifier]::new("S-1-5-32-544"))
-$adminMembers = @(Get-LocalGroupMember -Group $administratorGroup -ErrorAction Stop)
+$adminMembers = @(Get-LocalGroupMember -Group $administratorGroup.Name -ErrorAction Stop)
 $isAdministrator = $adminMembers | Where-Object {
     $_.SID -and $_.SID.Value -eq $localUser.SID.Value
 }

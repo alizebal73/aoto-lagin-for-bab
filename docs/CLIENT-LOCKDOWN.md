@@ -55,3 +55,7 @@ PowerShell 5.1 شصت‌وچهاربیتی را با Administrator باز کن. 
 - مسیر EXE لانچر به‌تنهایی تضمین نمی‌کند تمام child-processها یا anti-cheatها مجاز خواهند بود.
 - از allow rule سراسری روی مسیرهای writable یا wildcardهایی که همه EXEها را باز می‌گذارند استفاده نکن.
 - هیچ Policy در این مرحله خودکار اعمال نمی‌شود؛ rollout فقط پس از آزمون دستی و حفظ حساب مدیر انجام شود.
+
+
+## اعتبارسنجی PowerShell
+تمام اسکریپت‌های `scripts/*.ps1` پیش از Build در GitHub Actions با parser خود Windows PowerShell 5.1 بررسی می‌شوند. این مرحله فقط syntax را بررسی می‌کند و هیچ policy یا تنظیم ویندوزی را اعمال نمی‌کند.

@@ -39,6 +39,10 @@ jobs:
             throw "Expected .NET 10 SDK; found $sdk"
           }
 
+      - name: Validate Windows PowerShell 5.1 syntax
+        shell: powershell
+        run: .\scripts\test-powershell-syntax.ps1
+
       - name: Restore, build, test and self-contained publish
         shell: pwsh
         run: .\scripts\publish.ps1
