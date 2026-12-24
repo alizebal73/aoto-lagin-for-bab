@@ -43,6 +43,10 @@ jobs:
         shell: powershell
         run: .\scripts\test-powershell-syntax.ps1
 
+      - name: Test Assigned Access XML generator
+        shell: powershell
+        run: .\scripts\test-assigned-access-config.ps1
+
       - name: Restore, build, test and self-contained publish
         shell: pwsh
         run: .\scripts\publish.ps1
