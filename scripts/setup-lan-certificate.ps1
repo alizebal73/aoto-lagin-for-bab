@@ -87,10 +87,22 @@ Write-Host "TLS endpoint: https://${LanIpAddress}:$HttpsPort" -ForegroundColor G
 Write-Host "DNS name: $DnsName"
 Write-Host "SHA-256 pin: $certificateSha256"
 Write-Host "Public certificate: $publicCertificatePath"
-Write-Host "Restarting the installed GameNet server task, if it exists..." -ForegroundColor Yellow
-if (Get-ScheduledTask -TaskName "GameNetAccountsServer" -ErrorAction SilentlyContinue) {
-    Stop-ScheduledTask -TaskName "GameNetAccountsServer" -ErrorAction SilentlyContinue
-    Start-ScheduledTask -TaskName "GameNetAccountsServer"
+Write-Host "Restarting the installed GameNet Windows Service, if it exists..." -ForegroundColor Yellow
+$service = Get-Service -Name "GameNetAccountsServer" -ErrorAction SilentlyContinue
+if ($null -ne $service) {
+    Restart-Service -Name "GameNetAccountsServer" -Force
+    $started = $false
+    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        $service = Get-Service -Name "GameNetAccountsServer" -ErrorAction SilentlyContinue
+        if ($null -ne $service -and $service.Status -eq "Running") {
+            $started = $true
+            break
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    if (-not $started) {
+        throw "GameNet Accounts Server did not return to Running state after TLS certificate setup."
+    }
 }
 Write-Host "Copy the .cer to every customer PC and run scripts\trust-server-certificate.ps1 as Administrator."
 Write-Host "Run the server under the Windows account that created this certificate, or grant its service identity access to the private key."
