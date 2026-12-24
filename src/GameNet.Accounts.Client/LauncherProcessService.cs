@@ -127,6 +127,82 @@ public sealed class LauncherProcessService : IDisposable
         }
     }
 
+    public async Task StopAsync(
+        string serviceId,
+        CancellationToken cancellationToken = default)
+    {
+        if (_disposed) return;
+        if (!_serviceLocks.TryGetValue(serviceId, out var serviceLock)) return;
+
+        await serviceLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (!_runningProcesses.TryRemove(serviceId, out var process))
+            {
+                return;
+            }
+
+            try
+            {
+                if (process.HasExited) return;
+
+                // First request a normal window close. If the manager revoked access,
+                // force-stop the process tree after a short grace period.
+                try
+                {
+                    _ = process.CloseMainWindow();
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    // Fall through to the bounded wait and force-stop path.
+                }
+
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(3));
+
+                try
+                {
+                    await process.WaitForExitAsync(timeout.Token);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    try
+                    {
+                        if (!process.HasExited)
+                        {
+                            process.Kill(entireProcessTree: true);
+                        }
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // The process exited between the state check and Kill.
+                    }
+
+                    await process.WaitForExitAsync(CancellationToken.None);
+                }
+            }
+            finally
+            {
+                process.Dispose();
+            }
+        }
+        finally
+        {
+            serviceLock.Release();
+        }
+    }
+
+    public async Task StopAllAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed) return;
+
+        var serviceIds = _runningProcesses.Keys.ToArray();
+        foreach (var serviceId in serviceIds)
+        {
+            await StopAsync(serviceId, cancellationToken);
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed) return;

@@ -74,6 +74,8 @@ public partial class MainWindow : Window
 
     private async Task ReenrollAfterManagerResetAsync()
     {
+        _heartbeatTimer.Stop();
+        await _launcherProcessService.StopAllAsync();
         _identity?.Dispose();
         _identity = null;
         DeviceIdentityStore.Delete();
@@ -135,13 +137,19 @@ public partial class MainWindow : Window
             _heartbeatTimer.Stop();
             await ReenrollAfterManagerResetAsync();
         }
+        catch (ClientApiException exception) when (exception.Code == "device_authentication_failed")
+        {
+            _heartbeatTimer.Stop();
+            await _launcherProcessService.StopAllAsync();
+            SetDisconnected("مدیر این کامپیوتر را غیرفعال کرده یا هویت آن را باطل کرده است.");
+        }
         catch (ClientApiException exception)
         {
             SetDisconnected(exception.Message);
         }
         catch (HttpRequestException)
         {
-            SetDisconnected("ارتباط امن با سرور مدیر قطع شده است؛ مجوزهای قدیمی اجرا نمی‌شوند.");
+            SetDisconnected("ارتباط امن با سرور مدیر قطع شده است؛ اجرای لانچر جدید متوقف است.");
         }
         catch (CryptographicException)
         {
@@ -163,6 +171,21 @@ public partial class MainWindow : Window
         StationText.Text = $"کامپیوتر ثبت‌شده: {_identity.StationCode}";
         ServerStatusText.Text = "در حال دریافت سرویس‌های مجاز این کامپیوتر...";
         var result = await _apiClient.GetMyServicesAsync(_identity);
+
+        // If the manager revoked an assignment or disabled its account/profile,
+        // stop only the launcher processes that this GameNet client started.
+        var nextServiceIds = result.Services
+            .Select(item => item.ServiceId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var revokedServices = _assignedServices.Keys
+            .Where(serviceId => !nextServiceIds.Contains(serviceId))
+            .ToArray();
+
+        foreach (var serviceId in revokedServices)
+        {
+            await _launcherProcessService.StopAsync(serviceId);
+        }
+
         ShowAssignedServices(result.Services);
 
         ServerStatusDot.Fill = new SolidColorBrush(Color.FromRgb(57, 190, 130));
@@ -246,6 +269,12 @@ public partial class MainWindow : Window
         catch (ClientApiException exception) when (exception.Code == "device_reenrollment_required")
         {
             await ReenrollAfterManagerResetAsync();
+        }
+        catch (ClientApiException exception) when (exception.Code == "device_authentication_failed")
+        {
+            _heartbeatTimer.Stop();
+            await _launcherProcessService.StopAllAsync();
+            SetDisconnected("مدیر این کامپیوتر را غیرفعال کرده یا هویت آن را باطل کرده است.");
         }
         catch (ClientApiException exception)
         {
