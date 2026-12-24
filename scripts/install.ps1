@@ -57,7 +57,6 @@ function Stop-AndRemoveServerService {
             Start-Sleep -Milliseconds 500
         }
         if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) { throw "The existing GameNet Server service is still being removed." }
-        $script:hadExistingService = $true
     }
 }
 function Start-InstalledServerService([string]$ExecutablePath) {
@@ -88,6 +87,7 @@ try {
             Stop-ScheduledTask -TaskName $serviceName -ErrorAction SilentlyContinue
             Unregister-ScheduledTask -TaskName $serviceName -Confirm:$false -ErrorAction SilentlyContinue
         }
+        $script:hadExistingService = ($null -ne (Get-Service -Name $serviceName -ErrorAction SilentlyContinue))
         Stop-AndRemoveServerService
     }
     if (Test-Path -LiteralPath $destination) { Move-Item -LiteralPath $destination -Destination $backup }
