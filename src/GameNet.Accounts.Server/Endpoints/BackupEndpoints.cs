@@ -141,9 +141,8 @@ public static class BackupEndpoints
         }
         catch (CryptographicException)
         {
-            return Results.Unauthorized(new ApiError(
-                "backup_decryption_failed",
-                "رمز پشتیبان اشتباه است یا فایل دست‌کاری شده است."));
+            return Results.Json(new ApiError("backup_decryption_failed", "رمز پشتیبان اشتباه است یا فایل دست‌کاری شده است."),
+                statusCode: StatusCodes.Status401Unauthorized);
         }
         finally
         {
@@ -215,7 +214,7 @@ public static class BackupEndpoints
         await transaction.CommitAsync(cancellationToken);
 
         // Restoring replaces the vault header; invalidate the bootstrap session immediately.
-        sessions.Lock(context.Request.Headers[AdminSessionHeader].ToString());
+        sessions.Lock();
 
         return Results.Ok(new BackupOperationResponse(
             "restored",

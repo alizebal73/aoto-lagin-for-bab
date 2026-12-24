@@ -20,6 +20,7 @@ if (!string.IsNullOrWhiteSpace(connectionString))
 }
 
 builder.Services.AddSingleton<VaultSessionManager>();
+builder.Services.AddSingleton<DeviceRequestAuthenticator>();
 builder.Services.AddHostedService<VaultIdleLockService>();
 builder.Services.AddRateLimiter(options =>
 {
@@ -100,6 +101,10 @@ app.MapGet("/api/v1/catalog/services", () =>
 app.MapAccountEndpoints();
 app.MapDeviceEndpoints();
 app.MapAssignmentEndpoints();
+app.MapClientEndpoints();
+app.MapLauncherProfileEndpoints();
+app.MapAuditEndpoints();
+app.MapBackupEndpoints();
 
 app.MapGet("/api/v1/admin/vault/status", async (
     HttpContext context,

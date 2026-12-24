@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Windows;
 using System.Windows.Controls;
+using Microsoft.Win32;
 using GameNet.Accounts.Contracts;
 using GameNet.Accounts.Security;
 using System.Security.Cryptography;

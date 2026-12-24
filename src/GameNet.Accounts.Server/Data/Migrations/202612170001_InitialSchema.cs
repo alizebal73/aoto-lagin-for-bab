@@ -19,10 +19,7 @@ public sealed class InitialSchema : Migration
                 CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
             },
-            constraints: table =>
-            {
-                table.PrimaryKey("PK_vault_state", x => x.Id);
-            });
+            constraints: table => table.PrimaryKey("PK_vault_state", x => x.Id));
 
         migrationBuilder.CreateTable(
             name: "managed_accounts",
@@ -36,10 +33,7 @@ public sealed class InitialSchema : Migration
                 CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
             },
-            constraints: table =>
-            {
-                table.PrimaryKey("PK_managed_accounts", x => x.Id);
-            });
+            constraints: table => table.PrimaryKey("PK_managed_accounts", x => x.Id));
 
         migrationBuilder.CreateTable(
             name: "managed_devices",
@@ -58,10 +52,7 @@ public sealed class InitialSchema : Migration
                 LastSeenAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                 CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
             },
-            constraints: table =>
-            {
-                table.PrimaryKey("PK_managed_devices", x => x.Id);
-            });
+            constraints: table => table.PrimaryKey("PK_managed_devices", x => x.Id));
 
         migrationBuilder.CreateTable(
             name: "account_assignments",
@@ -79,57 +70,77 @@ public sealed class InitialSchema : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_account_assignments", x => x.Id);
-                table.ForeignKey(
-                    name: "FK_account_assignments_managed_accounts_AccountId",
-                    column: x => x.AccountId,
-                    principalTable: "managed_accounts",
-                    principalColumn: "Id",
-                    onDelete: ReferentialAction.Restrict);
-                table.ForeignKey(
-                    name: "FK_account_assignments_managed_devices_DeviceId",
-                    column: x => x.DeviceId,
-                    principalTable: "managed_devices",
-                    principalColumn: "Id",
-                    onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(name: "FK_account_assignments_managed_accounts_AccountId", column: x => x.AccountId,
+                    principalTable: "managed_accounts", principalColumn: "Id", onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(name: "FK_account_assignments_managed_devices_DeviceId", column: x => x.DeviceId,
+                    principalTable: "managed_devices", principalColumn: "Id", onDelete: ReferentialAction.Restrict);
             });
 
-        migrationBuilder.CreateIndex(
-            name: "IX_managed_accounts_ServiceId_IsEnabled",
-            table: "managed_accounts",
-            columns: new[] { "ServiceId", "IsEnabled" });
+        migrationBuilder.CreateTable(
+            name: "launcher_profiles",
+            columns: table => new
+            {
+                ServiceId = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
+                ExecutablePath = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false),
+                SignerCertificateSha256 = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                IsEnabled = table.Column<bool>(type: "boolean", nullable: false),
+                UpdatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+            },
+            constraints: table => table.PrimaryKey("PK_launcher_profiles", x => x.ServiceId));
 
-        migrationBuilder.CreateIndex(
-            name: "IX_managed_devices_StationCode",
-            table: "managed_devices",
-            column: "StationCode",
-            unique: true);
+        migrationBuilder.CreateTable(
+            name: "audit_events",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                Actor = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
+                Action = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
+                EntityType = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
+                EntityId = table.Column<Guid>(type: "uuid", nullable: true),
+                Summary = table.Column<string>(type: "character varying(240)", maxLength: 240, nullable: false)
+            },
+            constraints: table => table.PrimaryKey("PK_audit_events", x => x.Id));
 
-        migrationBuilder.CreateIndex(
-            name: "IX_managed_devices_DeviceCertificateThumbprint",
-            table: "managed_devices",
-            column: "DeviceCertificateThumbprint",
-            unique: true);
+        migrationBuilder.CreateTable(
+            name: "device_request_nonces",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                DeviceId = table.Column<Guid>(type: "uuid", nullable: false),
+                NonceHash = table.Column<byte[]>(type: "bytea", nullable: false),
+                CreatedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_device_request_nonces", x => x.Id);
+                table.ForeignKey(name: "FK_device_request_nonces_managed_devices_DeviceId", column: x => x.DeviceId,
+                    principalTable: "managed_devices", principalColumn: "Id", onDelete: ReferentialAction.Cascade);
+            });
 
-        migrationBuilder.CreateIndex(
-            name: "IX_account_assignments_Device_Service_Active",
-            table: "account_assignments",
-            columns: new[] { "DeviceId", "ServiceId" },
-            unique: true,
-            filter: "\"IsEnabled\" = TRUE");
-
-        migrationBuilder.CreateIndex(
-            name: "IX_account_assignments_Account_Active",
-            table: "account_assignments",
-            column: "AccountId",
-            unique: true,
-            filter: "\"IsEnabled\" = TRUE");
+        migrationBuilder.CreateIndex("IX_managed_accounts_ServiceId_IsEnabled", "managed_accounts", new[] { "ServiceId", "IsEnabled" });
+        migrationBuilder.CreateIndex("IX_managed_devices_StationCode", "managed_devices", "StationCode", unique: true);
+        migrationBuilder.CreateIndex("IX_managed_devices_DeviceCertificateThumbprint", "managed_devices", "DeviceCertificateThumbprint", unique: true);
+        migrationBuilder.CreateIndex("IX_account_assignments_Device_Service_Active", "account_assignments",
+            new[] { "DeviceId", "ServiceId" }, unique: true, filter: "\"IsEnabled\" = TRUE");
+        migrationBuilder.CreateIndex("IX_account_assignments_Account_Active", "account_assignments",
+            "AccountId", unique: true, filter: "\"IsEnabled\" = TRUE");
+        migrationBuilder.CreateIndex("IX_audit_events_CreatedAtUtc", "audit_events", "CreatedAtUtc");
+        migrationBuilder.CreateIndex("IX_audit_events_EntityType_EntityId_CreatedAtUtc", "audit_events",
+            new[] { "EntityType", "EntityId", "CreatedAtUtc" });
+        migrationBuilder.CreateIndex("IX_device_request_nonces_DeviceId_NonceHash", "device_request_nonces",
+            new[] { "DeviceId", "NonceHash" }, unique: true);
+        migrationBuilder.CreateIndex("IX_device_request_nonces_CreatedAtUtc", "device_request_nonces", "CreatedAtUtc");
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.DropTable(name: "vault_state");
-        migrationBuilder.DropTable(name: "account_assignments");
-        migrationBuilder.DropTable(name: "managed_accounts");
-        migrationBuilder.DropTable(name: "managed_devices");
+        migrationBuilder.DropTable("device_request_nonces");
+        migrationBuilder.DropTable("audit_events");
+        migrationBuilder.DropTable("launcher_profiles");
+        migrationBuilder.DropTable("account_assignments");
+        migrationBuilder.DropTable("managed_accounts");
+        migrationBuilder.DropTable("managed_devices");
+        migrationBuilder.DropTable("vault_state");
     }
 }
