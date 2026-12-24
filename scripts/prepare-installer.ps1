@@ -17,6 +17,8 @@ $m=[regex]::Match([string]$sum.Content,"(?i)\b[0-9a-f]{64}\b")
 if(-not $m.Success){throw "Could not read the official PostgreSQL checksum."}
 $actual=(Get-FileHash -LiteralPath $pgPath -Algorithm SHA256).Hash
 if($actual -ne $m.Value){throw "PostgreSQL installer checksum does not match the official checksum."}
+$pgChecksumPath=$pgPath+".sha256"
+[IO.File]::WriteAllText($pgChecksumPath,$m.Value.ToUpperInvariant() + [Environment]::NewLine,(New-Object Text.UTF8Encoding($false)))
 $sig=Get-AuthenticodeSignature -FilePath $pgPath
 if($sig.Status -ne [Management.Automation.SignatureStatus]::Valid-or $sig.SignerCertificate.Subject -notmatch "EnterpriseDB"){throw "PostgreSQL installer signature is invalid."}
 $pf86=[Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
@@ -34,7 +36,7 @@ if($null -eq $compiler){
 }
 if($null -eq $compiler){throw "Inno Setup compiler not found."}
 $iss=Join-Path $root "installer\GameNet.iss"
-$args=@("/DSourceRoot=$root","/DPublishRoot=$publish","/DPostgreSqlInstallerPath=$pgPath","/DOutputRoot=$out",$iss)
+$args=@("/DSourceRoot=$root","/DPublishRoot=$publish","/DPostgreSqlInstallerPath=$pgPath","/DPostgreSqlChecksumPath=$pgChecksumPath","/DOutputRoot=$out",$iss)
 & $compiler.FullName @args
 if($LASTEXITCODE -ne 0){throw "Inno Setup compilation failed."}
 $setup=Join-Path $out "GameNet-Accounts-Setup.exe"

@@ -7,6 +7,9 @@
 #ifndef PostgreSqlInstallerPath
   #define PostgreSqlInstallerPath "..\artifacts\dependencies\postgresql-17.12-4-windows-x64.exe"
 #endif
+#ifndef PostgreSqlChecksumPath
+  #define PostgreSqlChecksumPath "..\artifacts\dependencies\postgresql-17.12-4-windows-x64.exe.sha256"
+#endif
 #ifndef OutputRoot
   #define OutputRoot "..\artifacts\installer"
 #endif
@@ -48,8 +51,9 @@ Source: "{#SourceRoot}\scripts\setup-server.ps1"; DestDir: "{app}\_setup"; Flags
 Source: "{#SourceRoot}\scripts\setup-client.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsClientRole
 Source: "{#SourceRoot}\scripts\setup-lan-certificate.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsServerRole
 Source: "{#PostgreSqlInstallerPath}"; DestDir: "{app}\_setup"; DestName: "postgresql-17.12-4-windows-x64.exe"; Flags: ignoreversion; Check: IsServerRole
+Source: "{#PostgreSqlChecksumPath}"; DestDir: "{app}\_setup"; DestName: "postgresql-17.12-4-windows-x64.exe.sha256"; Flags: ignoreversion; Check: IsServerRole
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\_setup\setup-server.ps1"" -PostgreSqlInstallerPath ""{app}\_setup\postgresql-17.12-4-windows-x64.exe"" -PublishRoot ""{app}\payload"" -InstallRoot ""{app}"" -LanIpAddress ""{code:GetServerIp}"""; WorkingDir: "{app}\_setup"; StatusMsg: "در حال نصب سرور، پایگاه‌داده و پنل مدیریت..."; Flags: runhidden waituntilterminated; Check: IsServerRole
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\_setup\setup-server.ps1"" -PostgreSqlInstallerPath ""{app}\_setup\postgresql-17.12-4-windows-x64.exe"" -PostgreSqlSha256Path ""{app}\_setup\postgresql-17.12-4-windows-x64.exe.sha256"" -PublishRoot ""{app}\payload"" -InstallRoot ""{app}"" -LanIpAddress ""{code:GetServerIp}"""; WorkingDir: "{app}\_setup"; StatusMsg: "در حال نصب سرور، پایگاه‌داده و پنل مدیریت..."; Flags: runhidden waituntilterminated; Check: IsServerRole
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\_setup\setup-client.ps1"" -ServerBaseUrl ""{code:GetClientBaseUrl}"" -CertificateSha256 ""{code:GetClientPin}"" -InstallRoot ""{app}"""; WorkingDir: "{app}\_setup"; StatusMsg: "در حال نصب و تنظیم کلاینت..."; Flags: runhidden waituntilterminated; Check: IsClientRole
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\_setup\uninstall.ps1"" -Role All -InstallRoot ""{app}"""; WorkingDir: "{app}\_setup"; Flags: runhidden waituntilterminated

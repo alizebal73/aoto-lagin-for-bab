@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
  [Parameter(Mandatory=$true)][string]$PostgreSqlInstallerPath,
+ [Parameter(Mandatory=$true)][string]$PostgreSqlSha256Path,
  [Parameter(Mandatory=$true)][string]$PublishRoot,
  [string]$InstallRoot="$env:ProgramFiles\GameNet",
  [string]$LanIpAddress="192.168.0.9"
@@ -52,7 +53,9 @@ function Install-Database([string]$InstallerPath) {
  if(Test-Path -LiteralPath $secret -PathType Leaf){Write-Host "Existing database connection is preserved.";return}
  if(Get-Service -Name "GameNetPostgreSQL17" -ErrorAction SilentlyContinue){throw "GameNet PostgreSQL service exists but its protected connection file is missing. Setup stopped to protect data."}
  if(-not(Test-Path -LiteralPath $InstallerPath -PathType Leaf)){throw "Bundled PostgreSQL installer is missing."}
- $expected="26F260324A9E78330F8D7B2D5CAC2E2AAB32C6662CF38A9F11BB78F1E20315E2"
+ if(-not(Test-Path -LiteralPath $PostgreSqlSha256Path -PathType Leaf)){throw "PostgreSQL checksum manifest is missing from Setup."}
+ $expected=(Get-Content -LiteralPath $PostgreSqlSha256Path -Raw).Trim().ToUpperInvariant()
+ if($expected -notmatch "^[0-9A-F]{64}$"){throw "PostgreSQL checksum manifest is invalid."}
  $actual=(Get-FileHash -LiteralPath $InstallerPath -Algorithm SHA256).Hash.ToUpperInvariant()
  if($actual -ne $expected){throw "PostgreSQL installer SHA-256 verification failed."}
  $sig=Get-AuthenticodeSignature -FilePath $InstallerPath
@@ -70,7 +73,7 @@ function Install-Database([string]$InstallerPath) {
  try {
   $pgData=Join-Path $env:ProgramData "GameNet\PostgreSQL17\data"
   New-Item -ItemType Directory -Path (Split-Path -Parent $pgData) -Force|Out-Null
-  $options=@("mode=unattended","unattendedmodeui=minimal","superaccount=postgres","superpassword=$superPassword","prefix=$pgPrefix","datadir=$pgData","serverport=$port","servicename=GameNetPostgreSQL17","enable-components=server,commandlinetools","disable-components=pgAdmin,stackbuilder","install_runtimes=1","create_shortcuts=0")
+  $options=@("mode=unattended","unattendedmodeui=minimal","superaccount=postgres","superpassword=$superPassword","prefix=$pgPrefix","datadir=$pgData","serverport=$port","servicename=GameNetPostgreSQL17","disable-components=pgAdmin,stackbuilder","enable_acledit=1","install_runtimes=1","create_shortcuts=0")
   [IO.File]::WriteAllLines($optionsPath,$options,(New-Object Text.UTF8Encoding($false)))
   $installerArgs='--mode unattended --unattendedmodeui minimal --optionfile "'+$optionsPath+'"'
   $proc=Start-Process -FilePath $InstallerPath -ArgumentList $installerArgs -Wait -PassThru -WindowStyle Hidden
@@ -102,6 +105,7 @@ if(-not $private){throw "Server address must be a private LAN address."}
 foreach($required in @((Join-Path $PublishRoot "Server\GameNet.Accounts.Server.exe"),(Join-Path $PublishRoot "Admin\GameNet.Accounts.Admin.exe"))){if(-not(Test-Path -LiteralPath $required -PathType Leaf)){throw "A required Server/Admin publish file is missing."}}
 Install-Database $PostgreSqlInstallerPath
 if (Test-Path -LiteralPath $PostgreSqlInstallerPath) { Remove-Item -LiteralPath $PostgreSqlInstallerPath -Force }
+if (Test-Path -LiteralPath $PostgreSqlSha256Path) { Remove-Item -LiteralPath $PostgreSqlSha256Path -Force }
 $installer=Join-Path $PSScriptRoot "install.ps1";$tls=Join-Path $PSScriptRoot "setup-lan-certificate.ps1"
 if(-not(Test-Path -LiteralPath $installer)-or-not(Test-Path -LiteralPath $tls)){throw "An internal setup script is missing."}
 & $installer -Role Server -PublishDirectory (Join-Path $PublishRoot "Server") -InstallRoot $InstallRoot
