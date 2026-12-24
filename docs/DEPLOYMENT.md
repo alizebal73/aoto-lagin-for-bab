@@ -25,6 +25,7 @@
 - `artifacts/publish/Server`
 - `artifacts/publish/Admin`
 - `artifacts/publish/Client`
+- `artifacts/publish/LauncherInspector`
 
 ## ۲. تنظیم دیتابیس
 

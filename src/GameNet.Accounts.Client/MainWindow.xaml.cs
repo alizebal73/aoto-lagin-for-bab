@@ -75,7 +75,12 @@ public partial class MainWindow : Window
     private async Task ReenrollAfterManagerResetAsync()
     {
         _heartbeatTimer.Stop();
-        await _launcherProcessService.StopAllAsync();
+        if (!await _launcherProcessService.StopAllAsync())
+        {
+            SetDisconnected("ویندوز اجازه بستن یکی از لانچرهای فعال را نداد. ابتدا آن را ببند و سپس ثبت مجدد را انجام بده.");
+            return;
+        }
+
         _identity?.Dispose();
         _identity = null;
         DeviceIdentityStore.Delete();
@@ -139,9 +144,10 @@ public partial class MainWindow : Window
         }
         catch (ClientApiException exception) when (exception.Code == "device_authentication_failed")
         {
-            _heartbeatTimer.Stop();
-            await _launcherProcessService.StopAllAsync();
-            SetDisconnected("مدیر این کامپیوتر را غیرفعال کرده یا هویت آن را باطل کرده است.");
+            var stopped = await _launcherProcessService.StopAllAsync();
+            SetDisconnected(stopped
+                ? "مدیر این کامپیوتر را غیرفعال کرده یا هویت آن را باطل کرده است؛ لانچرهای مدیریت‌شده بسته شدند."
+                : "دسترسی این کامپیوتر لغو شده، اما ویندوز اجازه بستن یکی از لانچرها را نداد. آن را دستی ببند؛ کلاینت دوباره تلاش می‌کند.");
         }
         catch (ClientApiException exception)
         {
@@ -154,6 +160,10 @@ public partial class MainWindow : Window
         catch (CryptographicException)
         {
             SetDisconnected("امضای درخواست این کامپیوتر تأیید نشد.");
+        }
+        catch (InvalidOperationException exception)
+        {
+            SetDisconnected(exception.Message);
         }
         finally
         {
@@ -183,7 +193,11 @@ public partial class MainWindow : Window
 
         foreach (var serviceId in revokedServices)
         {
-            await _launcherProcessService.StopAsync(serviceId);
+            if (!await _launcherProcessService.StopAsync(serviceId))
+            {
+                throw new InvalidOperationException(
+                    "مدیر دسترسی این سرویس را لغو کرده است، اما ویندوز اجازه بستن فرایند لانچر را نداد. آن را دستی ببند.");
+            }
         }
 
         ShowAssignedServices(result.Services);
@@ -272,9 +286,10 @@ public partial class MainWindow : Window
         }
         catch (ClientApiException exception) when (exception.Code == "device_authentication_failed")
         {
-            _heartbeatTimer.Stop();
-            await _launcherProcessService.StopAllAsync();
-            SetDisconnected("مدیر این کامپیوتر را غیرفعال کرده یا هویت آن را باطل کرده است.");
+            var stopped = await _launcherProcessService.StopAllAsync();
+            SetDisconnected(stopped
+                ? "مدیر این کامپیوتر را غیرفعال کرده یا هویت آن را باطل کرده است؛ لانچرهای مدیریت‌شده بسته شدند."
+                : "دسترسی این کامپیوتر لغو شده، اما ویندوز اجازه بستن یکی از لانچرها را نداد. کلاینت دوباره تلاش می‌کند.");
         }
         catch (ClientApiException exception)
         {

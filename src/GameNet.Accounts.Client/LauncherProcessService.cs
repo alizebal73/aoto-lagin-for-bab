@@ -127,24 +127,25 @@ public sealed class LauncherProcessService : IDisposable
         }
     }
 
-    public async Task StopAsync(
+    public async Task<bool> StopAsync(
         string serviceId,
         CancellationToken cancellationToken = default)
     {
-        if (_disposed) return;
-        if (!_serviceLocks.TryGetValue(serviceId, out var serviceLock)) return;
+        if (_disposed) return true;
+        if (!_serviceLocks.TryGetValue(serviceId, out var serviceLock)) return true;
 
         await serviceLock.WaitAsync(cancellationToken);
         try
         {
             if (!_runningProcesses.TryRemove(serviceId, out var process))
             {
-                return;
+                return true;
             }
 
+            var keepTracking = false;
             try
             {
-                if (process.HasExited) return;
+                if (process.HasExited) return true;
 
                 // First request a normal window close. If the manager revoked access,
                 // force-stop the process tree after a short grace period.
@@ -156,13 +157,18 @@ public sealed class LauncherProcessService : IDisposable
                 {
                     // Fall through to the bounded wait and force-stop path.
                 }
+                catch (InvalidOperationException)
+                {
+                    return true;
+                }
 
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(3));
+                using var gracefulTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                gracefulTimeout.CancelAfter(TimeSpan.FromSeconds(3));
 
                 try
                 {
-                    await process.WaitForExitAsync(timeout.Token);
+                    await process.WaitForExitAsync(gracefulTimeout.Token);
+                    return true;
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
@@ -175,15 +181,42 @@ public sealed class LauncherProcessService : IDisposable
                     }
                     catch (InvalidOperationException)
                     {
-                        // The process exited between the state check and Kill.
+                        return true;
+                    }
+                    catch (System.ComponentModel.Win32Exception)
+                    {
+                        if (process.HasExited) return true;
+
+                        _runningProcesses[serviceId] = process;
+                        keepTracking = true;
+                        return false;
                     }
 
-                    await process.WaitForExitAsync(CancellationToken.None);
+                    using var forcedTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    forcedTimeout.CancelAfter(TimeSpan.FromSeconds(3));
+
+                    try
+                    {
+                        await process.WaitForExitAsync(forcedTimeout.Token);
+                        return true;
+                    }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        if (process.HasExited) return true;
+
+                        // Keep the Process handle so a subsequent heartbeat can retry.
+                        _runningProcesses[serviceId] = process;
+                        keepTracking = true;
+                        return false;
+                    }
                 }
             }
             finally
             {
-                process.Dispose();
+                if (!keepTracking)
+                {
+                    process.Dispose();
+                }
             }
         }
         finally
@@ -192,15 +225,22 @@ public sealed class LauncherProcessService : IDisposable
         }
     }
 
-    public async Task StopAllAsync(CancellationToken cancellationToken = default)
+    public async Task<bool> StopAllAsync(CancellationToken cancellationToken = default)
     {
-        if (_disposed) return;
+        if (_disposed) return true;
 
+        var allStopped = true;
         var serviceIds = _runningProcesses.Keys.ToArray();
+
         foreach (var serviceId in serviceIds)
         {
-            await StopAsync(serviceId, cancellationToken);
+            if (!await StopAsync(serviceId, cancellationToken))
+            {
+                allStopped = false;
+            }
         }
+
+        return allStopped;
     }
 
     public void Dispose()

@@ -105,4 +105,4 @@ if ($null -ne $service) {
     }
 }
 Write-Host "Copy the .cer to every customer PC and run scripts\trust-server-certificate.ps1 as Administrator."
-Write-Host "Run the server under the Windows account that created this certificate, or grant its service identity access to the private key."
+Write-Host "The non-exportable private key remains on this server; its read-only ACL is assigned to LocalSystem for the Windows Service."
