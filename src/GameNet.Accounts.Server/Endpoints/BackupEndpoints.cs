@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using GameNet.Accounts.Contracts;
 using GameNet.Accounts.Server.Backups;
 using GameNet.Accounts.Server.Data;

@@ -10,11 +10,14 @@ try {
         throw "The .NET 10 SDK is required. Detected: $sdkVersion"
     }
 
-    & dotnet restore $solution --runtime win-x64
+    # Build and test the solution without a solution-wide RuntimeIdentifier.
+    & dotnet restore $solution
     if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed." }
-    & dotnet build $solution --configuration Release --runtime win-x64 --no-restore
+
+    & dotnet build $solution --configuration Release --no-restore
     if ($LASTEXITCODE -ne 0) { throw "dotnet build failed." }
-    & dotnet test $solution --configuration Release --runtime win-x64 --no-build
+
+    & dotnet test $solution --configuration Release --no-build
     if ($LASTEXITCODE -ne 0) { throw "dotnet test failed." }
 
     if (Test-Path $publishRoot) { Remove-Item $publishRoot -Recurse -Force }
@@ -25,13 +28,23 @@ try {
         @{ Name = "Admin"; Project = "src\GameNet.Accounts.Admin\GameNet.Accounts.Admin.csproj" },
         @{ Name = "Client"; Project = "src\GameNet.Accounts.Client\GameNet.Accounts.Client.csproj" }
     )
+
     foreach ($target in $targets) {
-        $arguments = @("publish", (Join-Path $repoRoot $target.Project),
-            "--configuration", "Release", "--runtime", "win-x64", "--self-contained", "true",
-            "--no-restore", "--output", (Join-Path $publishRoot $target.Name))
+        # dotnet publish restores the selected project for win-x64 independently.
+        $arguments = @(
+            "publish",
+            (Join-Path $repoRoot $target.Project),
+            "--configuration", "Release",
+            "--runtime", "win-x64",
+            "--self-contained", "true",
+            "--output", (Join-Path $publishRoot $target.Name)
+        )
         & dotnet @arguments
         if ($LASTEXITCODE -ne 0) { throw "Publishing $($target.Name) failed." }
     }
+
     Write-Host "Self-contained Server/Admin/Client outputs are ready in artifacts\publish." -ForegroundColor Green
 }
-finally { Pop-Location }
+finally {
+    Pop-Location
+}
