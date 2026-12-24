@@ -79,6 +79,10 @@ function New-GameNetShortcut {
 }
 
 $shortcutDirectory = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\GameNet"
+$desktopShortcutDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonDesktopDirectory)
+if ([string]::IsNullOrWhiteSpace($desktopShortcutDirectory)) {
+    $desktopShortcutDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)
+}
 New-Item -ItemType Directory -Path $shortcutDirectory -Force | Out-Null
 
 switch ($Role) {
@@ -121,9 +125,15 @@ switch ($Role) {
     }
     "Admin" {
         New-GameNetShortcut -ShortcutPath (Join-Path $shortcutDirectory "Manager.lnk") -TargetPath $installedExe -WorkingDirectory $destination -Description "GameNet manager dashboard"
+        if (-not [string]::IsNullOrWhiteSpace($desktopShortcutDirectory)) {
+            New-GameNetShortcut -ShortcutPath (Join-Path $desktopShortcutDirectory "GameNet Manager.lnk") -TargetPath $installedExe -WorkingDirectory $destination -Description "GameNet manager dashboard"
+        }
     }
     "Client" {
         New-GameNetShortcut -ShortcutPath (Join-Path $shortcutDirectory "GameNet Launcher.lnk") -TargetPath $installedExe -WorkingDirectory $destination -Description "GameNet customer launcher"
+        if (-not [string]::IsNullOrWhiteSpace($desktopShortcutDirectory)) {
+            New-GameNetShortcut -ShortcutPath (Join-Path $desktopShortcutDirectory "GameNet Launcher.lnk") -TargetPath $installedExe -WorkingDirectory $destination -Description "GameNet customer launcher"
+        }
     }
 }
 

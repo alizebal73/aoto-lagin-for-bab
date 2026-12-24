@@ -13,6 +13,10 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 $roles = if ($Role -eq "All") { @("Server", "Admin", "Client") } else { @($Role) }
 $shortcutDirectory = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\GameNet"
+$desktopShortcutDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonDesktopDirectory)
+if ([string]::IsNullOrWhiteSpace($desktopShortcutDirectory)) {
+    $desktopShortcutDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)
+}
 foreach ($item in $roles) {
     if ($item -eq "Server") {
         $serviceName = "GameNetAccountsServer"
@@ -38,9 +42,15 @@ foreach ($item in $roles) {
 
     if ($item -eq "Admin") {
         Remove-Item -LiteralPath (Join-Path $shortcutDirectory "Manager.lnk") -Force -ErrorAction SilentlyContinue
+        if (-not [string]::IsNullOrWhiteSpace($desktopShortcutDirectory)) {
+            Remove-Item -LiteralPath (Join-Path $desktopShortcutDirectory "GameNet Manager.lnk") -Force -ErrorAction SilentlyContinue
+        }
     }
     elseif ($item -eq "Client") {
         Remove-Item -LiteralPath (Join-Path $shortcutDirectory "GameNet Launcher.lnk") -Force -ErrorAction SilentlyContinue
+        if (-not [string]::IsNullOrWhiteSpace($desktopShortcutDirectory)) {
+            Remove-Item -LiteralPath (Join-Path $desktopShortcutDirectory "GameNet Launcher.lnk") -Force -ErrorAction SilentlyContinue
+        }
     }
 
     $exeName = switch ($item) {
@@ -52,7 +62,10 @@ foreach ($item in $roles) {
 }
 
 if ($Role -eq "All") {
-    Remove-Item -LiteralPath $shortcutDirectory -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $shortcutDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not [string]::IsNullOrWhiteSpace($desktopShortcutDirectory)) {
+        Remove-Item -LiteralPath (Join-Path $desktopShortcutDirectory "GameNet Client Connection.txt") -Force -ErrorAction SilentlyContinue
+    }
 }
 Write-Host "Selected GameNet application components were removed." -ForegroundColor Green
 Write-Host "PostgreSQL, database secrets, vault state, TLS certificates and backups were NOT deleted."

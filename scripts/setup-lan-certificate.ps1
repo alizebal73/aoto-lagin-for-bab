@@ -21,23 +21,37 @@ if ($HttpsPort -lt 1024 -or $HttpsPort -gt 65535) {
     throw "HttpsPort is outside the valid range."
 }
 
-$certificateParams = @{
-    Subject = "CN=$DnsName"
-    TextExtension = @(
-        "2.5.29.17={text}DNS=$DnsName&IPAddress=$LanIpAddress",
-        "2.5.29.37={text}1.3.6.1.5.5.7.3.1"
-    )
-    KeyAlgorithm = "RSA"
-    Provider = "Microsoft Software Key Storage Provider"
-    KeyLength = 3072
-    HashAlgorithm = "SHA256"
-    KeyExportPolicy = "NonExportable"
-    KeyUsage = @("DigitalSignature", "KeyEncipherment")
-    CertStoreLocation = "Cert:\LocalMachine\My"
-    NotAfter = (Get-Date).AddYears(5)
-    FriendlyName = "GameNet Accounts LAN API"
+# Reuse the current TLS certificate during upgrades so the client pin remains stable.
+$certificate = $null
+$existingPin = [Environment]::GetEnvironmentVariable("Tls__CertificateSha256", "Machine")
+$existingIp = [Environment]::GetEnvironmentVariable("Tls__LanIpAddress", "Machine")
+if (-not [string]::IsNullOrWhiteSpace($existingPin) -and $existingIp -eq $LanIpAddress) {
+    $certificate = Get-ChildItem -Path "Cert:\LocalMachine\My" |
+        Where-Object {
+            $_.HasPrivateKey -and $_.NotAfter -gt (Get-Date).AddDays(7) -and
+            $_.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256) -eq $existingPin
+        } |
+        Select-Object -First 1
 }
-$certificate = New-SelfSignedCertificate @certificateParams
+if ($null -eq $certificate) {
+    $certificateParams = @{
+        Subject = "CN=$DnsName"
+        TextExtension = @(
+            "2.5.29.17={text}DNS=$DnsName&IPAddress=$LanIpAddress",
+            "2.5.29.37={text}1.3.6.1.5.5.7.3.1"
+        )
+        KeyAlgorithm = "RSA"
+        Provider = "Microsoft Software Key Storage Provider"
+        KeyLength = 3072
+        HashAlgorithm = "SHA256"
+        KeyExportPolicy = "NonExportable"
+        KeyUsage = @("DigitalSignature", "KeyEncipherment")
+        CertStoreLocation = "Cert:\LocalMachine\My"
+        NotAfter = (Get-Date).AddYears(5)
+        FriendlyName = "GameNet Accounts LAN API"
+    }
+    $certificate = New-SelfSignedCertificate @certificateParams
+}
 
 # The Windows Service runs as LocalSystem. Grant it read-only access
 # to the non-exportable machine private key so Kestrel can load the certificate.
@@ -104,5 +118,4 @@ if ($null -ne $service) {
         throw "GameNet Accounts Server did not return to Running state after TLS certificate setup."
     }
 }
-Write-Host "Copy the .cer to every customer PC and run scripts\trust-server-certificate.ps1 as Administrator."
 Write-Host "The non-exportable private key remains on this server; its read-only ACL is assigned to LocalSystem for the Windows Service."

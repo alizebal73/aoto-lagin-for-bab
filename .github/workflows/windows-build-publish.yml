@@ -19,7 +19,7 @@ concurrency:
 jobs:
   build-test-publish:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
 
     steps:
       - name: Checkout
@@ -50,6 +50,19 @@ jobs:
       - name: Restore, build, test and self-contained publish
         shell: pwsh
         run: .\scripts\publish.ps1
+
+      - name: Build one offline Setup.exe
+        shell: pwsh
+        run: .\scripts\prepare-installer.ps1
+
+      - name: Upload single offline installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameNet-Accounts-Setup
+          path: artifacts/installer/GameNet-Accounts-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
+
 
       - name: Upload Windows x64 offline build
         uses: actions/upload-artifact@v4
