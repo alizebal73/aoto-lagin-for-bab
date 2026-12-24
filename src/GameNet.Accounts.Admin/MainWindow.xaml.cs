@@ -291,6 +291,26 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (string.Equals(title, "گزارش‌ها و رویدادها", StringComparison.Ordinal))
+        {
+            var auditWindow = new AuditWindow(_adminSessionToken!)
+            {
+                Owner = this
+            };
+            auditWindow.ShowDialog();
+            return;
+        }
+
+        if (string.Equals(title, "پشتیبان‌گیری و بازیابی", StringComparison.Ordinal))
+        {
+            var backupWindow = new BackupWindow(_adminSessionToken!)
+            {
+                Owner = this
+            };
+            backupWindow.ShowDialog();
+            return;
+        }
+
         if (!string.Equals(title, "داشبورد", StringComparison.Ordinal))
         {
             MessageBox.Show(
