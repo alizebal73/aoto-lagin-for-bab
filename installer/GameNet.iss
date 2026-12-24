@@ -52,11 +52,6 @@ Source: "{#SourceRoot}\scripts\setup-client.ps1"; DestDir: "{app}\_setup"; Flags
 Source: "{#SourceRoot}\scripts\setup-lan-certificate.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsServerRole
 Source: "{#PostgreSqlInstallerPath}"; DestDir: "{app}\_setup"; DestName: "postgresql-17.12-4-windows-x64.exe"; Flags: ignoreversion; Check: IsServerRole
 Source: "{#PostgreSqlChecksumPath}"; DestDir: "{app}\_setup"; DestName: "postgresql-17.12-4-windows-x64.exe.sha256"; Flags: ignoreversion; Check: IsServerRole
-[Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\_setup\setup-server.ps1"" -PostgreSqlInstallerPath ""{app}\_setup\postgresql-17.12-4-windows-x64.exe"" -PostgreSqlSha256Path ""{app}\_setup\postgresql-17.12-4-windows-x64.exe.sha256"" -PublishRoot ""{app}\payload"" -InstallRoot ""{app}"" -LanIpAddress ""{code:GetServerIp}"""; WorkingDir: "{app}\_setup"; StatusMsg: "در حال نصب سرور، پایگاه‌داده و پنل مدیریت..."; Flags: runhidden waituntilterminated; Check: IsServerRole
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\_setup\setup-client.ps1"" -ServerBaseUrl ""{code:GetClientBaseUrl}"" -CertificateSha256 ""{code:GetClientPin}"" -InstallRoot ""{app}"""; WorkingDir: "{app}\_setup"; StatusMsg: "در حال نصب و تنظیم کلاینت..."; Flags: runhidden waituntilterminated; Check: IsClientRole
-[UninstallRun]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\_setup\uninstall.ps1"" -Role All -InstallRoot ""{app}"""; WorkingDir: "{app}\_setup"; Flags: runhidden waituntilterminated
 [UninstallDelete]
 Type: files; Name: "{app}\ServerConnection.txt"
 [Code]
@@ -109,10 +104,109 @@ begin
   Result:='نتوانستم سرویس قبلی GameNet را برای ارتقا متوقف کنم.'
  else if Code<>0 then Result:='سرویس قبلی GameNet متوقف نشد؛ برای جلوگیری از خرابی نصب ادامه پیدا نمی‌کند.';
 end;
-procedure CurStepChanged(CurStep:TSetupStep);
-var ConnectionInfo:String;
+procedure RunPowerShell(const Arguments, OperationName: String);
+var
+  ResultCode: Integer;
 begin
- if(CurStep=ssDone)and IsServerRole then if LoadStringFromFile(ExpandConstant('{app}\ServerConnection.txt'),ConnectionInfo) then
-  MsgBox('نصب سرور و ادمین کامل شد.'+#13#10+#13#10+'اطلاعات اتصال کلاینت روی دسکتاپ ذخیره شده است:'+#13#10+#13#10+ConnectionInfo,mbInformation,MB_OK);
- if(CurStep=ssDone)and IsClientRole then MsgBox('نصب کلاینت کامل شد. پس از ثبت این کامپیوتر توسط مدیر، سرویس‌های مجاز نمایش داده می‌شوند.',mbInformation,MB_OK);
+  if not Exec(
+    ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    Arguments,
+    ExpandConstant('{app}\_setup'),
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode) then
+  begin
+    RaiseException('اجرای مرحله ' + OperationName + ' ممکن نشد. کد خطا: ' + IntToStr(ResultCode));
+  end;
+
+  if ResultCode <> 0 then
+  begin
+    RaiseException('مرحله ' + OperationName + ' ناموفق بود. کد خطا: ' + IntToStr(ResultCode) +
+      '. گزارش نصب را بررسی کن و Setup را دوباره اجرا کن.');
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ConnectionInfo: String;
+  Arguments: String;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    if IsServerRole then
+    begin
+      Arguments :=
+        '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass ' +
+        '-File "' + ExpandConstant('{app}\_setup\setup-server.ps1') + '" ' +
+        '-PostgreSqlInstallerPath "' + ExpandConstant('{app}\_setup\postgresql-17.12-4-windows-x64.exe') + '" ' +
+        '-PostgreSqlSha256Path "' + ExpandConstant('{app}\_setup\postgresql-17.12-4-windows-x64.exe.sha256') + '" ' +
+        '-PublishRoot "' + ExpandConstant('{app}\payload') + '" ' +
+        '-InstallRoot "' + ExpandConstant('{app}') + '" ' +
+        '-LanIpAddress "' + GetServerIp('') + '"';
+      RunPowerShell(Arguments, 'نصب سرور و ادمین');
+    end
+    else if IsClientRole then
+    begin
+      Arguments :=
+        '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass ' +
+        '-File "' + ExpandConstant('{app}\_setup\setup-client.ps1') + '" ' +
+        '-ServerBaseUrl "' + GetClientBaseUrl('') + '" ' +
+        '-CertificateSha256 "' + GetClientPin('') + '" ' +
+        '-InstallRoot "' + ExpandConstant('{app}') + '"';
+      RunPowerShell(Arguments, 'نصب کلاینت');
+    end;
+  end;
+
+  if CurStep = ssDone then
+  begin
+    if IsServerRole then
+    begin
+      if LoadStringFromFile(ExpandConstant('{app}\ServerConnection.txt'), ConnectionInfo) then
+        MsgBox(
+          'نصب سرور و ادمین کامل شد.' + #13#10 + #13#10 +
+          'اطلاعات اتصال کلاینت روی دسکتاپ ذخیره شده است:' + #13#10 + #13#10 +
+          ConnectionInfo,
+          mbInformation,
+          MB_OK);
+    end
+    else if IsClientRole then
+      MsgBox(
+        'نصب کلاینت کامل شد. پس از ثبت این کامپیوتر توسط مدیر، سرویس‌های مجاز نمایش داده می‌شوند.',
+        mbInformation,
+        MB_OK);
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
+  Executed: Boolean;
+  Arguments: String;
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    Arguments :=
+      '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass ' +
+      '-File "' + ExpandConstant('{app}\_setup\uninstall.ps1') + '" ' +
+      '-Role All -InstallRoot "' + ExpandConstant('{app}') + '"';
+
+    Executed := Exec(
+      ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      Arguments,
+      ExpandConstant('{app}\_setup'),
+      SW_HIDE,
+      ewWaitUntilTerminated,
+      ResultCode);
+
+    if (not Executed) or (ResultCode <> 0) then
+    begin
+      MsgBox(
+        'حذف برنامه کامل نشد، بنابراین فایل‌های برنامه حذف نخواهند شد. ' +
+        'پایگاه‌داده و نسخه‌های پشتیبان دست‌نخورده می‌مانند. ' +
+        'کد خطا: ' + IntToStr(ResultCode),
+        mbError,
+        MB_OK);
+      Abort;
+    end;
+  end;
 end;

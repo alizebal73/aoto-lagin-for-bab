@@ -109,9 +109,7 @@ if (Test-Path -LiteralPath $PostgreSqlSha256Path) { Remove-Item -LiteralPath $Po
 $installer=Join-Path $PSScriptRoot "install.ps1";$tls=Join-Path $PSScriptRoot "setup-lan-certificate.ps1"
 if(-not(Test-Path -LiteralPath $installer)-or-not(Test-Path -LiteralPath $tls)){throw "An internal setup script is missing."}
 & $installer -Role Server -PublishDirectory (Join-Path $PublishRoot "Server") -InstallRoot $InstallRoot
-if($LASTEXITCODE -ne 0){throw "Server component installation failed."}
 & $installer -Role Admin -PublishDirectory (Join-Path $PublishRoot "Admin") -InstallRoot $InstallRoot
-if($LASTEXITCODE -ne 0){throw "Admin component installation failed."}
 & $tls -LanIpAddress $LanIpAddress
 $certPath=Join-Path $env:ProgramData "GameNet\Certificates\GameNetServer.cer"
 if(-not(Test-Path -LiteralPath $certPath -PathType Leaf)){throw "TLS server certificate was not created."}

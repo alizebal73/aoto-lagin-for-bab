@@ -29,6 +29,5 @@ $config=@{Server=@{BaseUrl=$uri.ToString().TrimEnd("/");CertificateSha256=$pin}}
 $installer=Join-Path $PSScriptRoot "install.ps1"
 if(-not(Test-Path -LiteralPath $installer -PathType Leaf)){throw "Internal client install script is missing."}
 & $installer -Role Client -PublishDirectory $payload -InstallRoot $InstallRoot
-if($LASTEXITCODE -ne 0){throw "Client component installation failed."}
 Remove-Item -LiteralPath (Join-Path $InstallRoot "payload") -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "GameNet Client is installed and configured." -ForegroundColor Green
