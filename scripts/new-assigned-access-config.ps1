@@ -61,7 +61,7 @@ if (-not (Get-Command Get-LocalUser -ErrorAction SilentlyContinue)) {
 }
 
 $accountName = $CustomerAccount.Trim()
-if ($accountName.Contains("\")) {
+if ($accountName.Contains([string][char]92)) {
     $parts = $accountName.Split([char]92)
     if ($parts.Count -ne 2 -or $parts[0] -notin @(".", $env:COMPUTERNAME)) {
         throw "Only an existing local account is supported. Use .\GameNetPlayer or COMPUTERNAME\GameNetPlayer."
