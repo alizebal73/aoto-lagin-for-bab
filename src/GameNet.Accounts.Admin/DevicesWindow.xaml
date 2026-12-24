@@ -23,6 +23,7 @@
                 <TextBlock Text="ثبت شماره کیس، IP و وضعیت ثبت کلاینت" Foreground="#9AA8BC" Margin="0,6,0,0"/>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="به‌روزرسانی" Click="Refresh_Click"/>
                 <Button Content="افزودن کامپیوتر" Click="Add_Click" Background="#5268A8"/>
                 <Button x:Name="EditButton" Content="ویرایش" Click="Edit_Click" IsEnabled="False"/>
                 <Button x:Name="TokenButton" Content="کد ثبت جدید / بازنشانی" Click="RotateToken_Click" IsEnabled="False"/>

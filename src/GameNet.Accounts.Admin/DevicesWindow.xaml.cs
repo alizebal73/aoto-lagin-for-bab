@@ -41,7 +41,8 @@ public partial class DevicesWindow : Window
             _devices = result?.Devices.ToList() ?? [];
             DevicesGrid.ItemsSource = null;
             DevicesGrid.ItemsSource = _devices;
-            StatusText.Text = $"{_devices.Count} کامپیوتر ثبت شده است.";
+            var onlineCount = _devices.Count(item => item.IsOnline);
+            StatusText.Text = $"{_devices.Count} کامپیوتر ثبت شده؛ {onlineCount} آنلاین.";
         }
         catch (HttpRequestException)
         {
@@ -85,6 +86,9 @@ public partial class DevicesWindow : Window
         var error = await response.Content.ReadFromJsonAsync<ApiError>();
         return error?.Message ?? $"عملیات انجام نشد (کد {(int)response.StatusCode}).";
     }
+
+    private async void Refresh_Click(object sender, RoutedEventArgs e) =>
+        await LoadDevicesAsync();
 
     private async void Add_Click(object sender, RoutedEventArgs e) =>
         await OpenEditorAsync(null);
