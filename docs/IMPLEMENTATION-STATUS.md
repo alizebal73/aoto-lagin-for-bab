@@ -52,7 +52,8 @@
 - [ ] راه خروج اضطراری مدیر و آزمون پس از Restart/Crash/قطع شبکه
 
 ### بهره‌برداری
-- [ ] Build/Test/Publish سبز برای آخرین HEAD پس از تغییرات TLS
+- [x] .NET CI سبز: Restore، Build و Test روی HEAD `ee69ee2`
+- [x] Windows Build/Test/Publish سبز و Artifact `GameNet-Windows-x64` بارگذاری شده
 - [ ] آزمون عملی TLS روی کیس مدیر و مشتری
 - [ ] آزمون واقعی backup/restore روی دیتابیس تازه
 - [ ] Windows Service واقعی به‌جای Task Scheduler

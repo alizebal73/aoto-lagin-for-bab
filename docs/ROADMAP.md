@@ -46,7 +46,7 @@
 - [x] فایروال خروجی برای خود برنامه‌های GameNet
 - [x] اسکریپت نصب/حذف اولیه و self-contained publish
 - [x] CI ویندوزی تعریف شده
-- [ ] Build/Test سبز برای آخرین HEAD
+- [x] Build/Test/Publish سبز برای آخرین HEAD `ee69ee2`
 - [ ] Kiosk واقعی/OS-level برای کیس مشتری
 - [ ] Windows Service واقعی
 - [ ] MSI/Setup کامل و upgrade/rollback

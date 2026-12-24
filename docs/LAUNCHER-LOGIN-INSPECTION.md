@@ -6,7 +6,7 @@
 
 ## اجرای ابزار
 
-۱. از خروجی self-contained، پوشه `LauncherInspector` را روی کیس آزمایشی کپی کن.
+۱. پس از اجرای `scripts/publish.ps1`، خروجی `artifacts/publish/LauncherInspector` را روی کیس آزمایشی کپی کن.
 
 ۲. Steam را اجرا کن و آن را در صفحه‌ای بگذار که می‌خواهی بررسی شود؛ هیچ نام کاربری یا رمزی وارد نکن.
 

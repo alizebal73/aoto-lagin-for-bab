@@ -52,7 +52,7 @@
 .\scripts\publish.ps1
 ```
 
-خروجی‌ها در `artifacts/publish/Server`، `Admin` و `Client` قرار می‌گیرند.
+خروجی‌ها در `artifacts/publish/Server`، `Admin`، `Client` و `LauncherInspector` قرار می‌گیرند.
 
 ## راه‌اندازی کیس مدیر
 
@@ -107,6 +107,22 @@
 ```
 
 ۵. در پنل مدیر کیس را بساز، کد یک‌بارمصرف را روی همان PC وارد و سپس تخصیص سرویس را انجام بده.
+
+## بررسی امن فرم ورود لانچر
+
+ابزار `LauncherInspector` در خروجی انتشار ساخته می‌شود. Steam را روی کیس آزمایشی باز کن، تا صفحه مورد بررسی برو (بدون واردکردن رمز) و در PowerShell اجرا کن:
+
+```powershell
+.\artifacts\publish\LauncherInspector\GameNet.Accounts.LauncherInspector.exe steam <SIGNER_SHA256>
+```
+
+برای Epic Games معمولاً نام پردازش `EpicGamesLauncher` است:
+
+```powershell
+.\artifacts\publish\LauncherInspector\GameNet.Accounts.LauncherInspector.exe EpicGamesLauncher <SIGNER_SHA256>
+```
+
+ابزار فقط process id، نتیجه اعتبارسنجی امضای فایل، handle پنجره و مشخصات کنترل‌های UI Automation را ثبت می‌کند. مقدار Name/Value کنترل‌ها، متن صفحه، نام کاربری، ایمیل، رمز و OTP خوانده نمی‌شوند. خروجی باید روی نسخه واقعی لانچر گیم‌نت بررسی شود؛ تا زمانی که کنترل‌های صفحه ورود دقیقاً تأیید نشده‌اند، ورود خودکار فعال نمی‌شود.
 
 ## پشتیبان‌گیری و بازیابی
 

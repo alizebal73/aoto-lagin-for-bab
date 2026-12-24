@@ -26,7 +26,8 @@ try {
     $targets = @(
         @{ Name = "Server"; Project = "src\GameNet.Accounts.Server\GameNet.Accounts.Server.csproj" },
         @{ Name = "Admin"; Project = "src\GameNet.Accounts.Admin\GameNet.Accounts.Admin.csproj" },
-        @{ Name = "Client"; Project = "src\GameNet.Accounts.Client\GameNet.Accounts.Client.csproj" }
+        @{ Name = "Client"; Project = "src\GameNet.Accounts.Client\GameNet.Accounts.Client.csproj" },
+        @{ Name = "LauncherInspector"; Project = "tools\GameNet.Accounts.LauncherInspector\GameNet.Accounts.LauncherInspector.csproj" }
     )
 
     foreach ($target in $targets) {
