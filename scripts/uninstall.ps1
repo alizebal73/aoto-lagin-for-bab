@@ -21,12 +21,25 @@ foreach ($item in $roles) {
     if ($item -eq "Server") {
         $serviceName = "GameNetAccountsServer"
         Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue
-        for ($attempt = 0; $attempt -lt 20; $attempt++) {
+        for ($attempt = 0; $attempt -lt 40; $attempt++) {
             $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
             if ($null -eq $service -or $service.Status -eq "Stopped") { break }
             Start-Sleep -Milliseconds 500
         }
-        & sc.exe delete $serviceName | Out-Null
+        $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+        if ($null -ne $service -and $service.Status -ne "Stopped") {
+            throw "GameNet Server did not stop; application files were preserved."
+        }
+        if ($null -ne $service) {
+            & sc.exe delete $serviceName | Out-Null
+            for ($attempt = 0; $attempt -lt 40; $attempt++) {
+                if (-not (Get-Service -Name $serviceName -ErrorAction SilentlyContinue)) { break }
+                Start-Sleep -Milliseconds 500
+            }
+            if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
+                throw "GameNet Server service is still being removed; application files were preserved."
+            }
+        }
 
         $legacyTask = Get-ScheduledTask -TaskName $serviceName -ErrorAction SilentlyContinue
         if ($null -ne $legacyTask) {
