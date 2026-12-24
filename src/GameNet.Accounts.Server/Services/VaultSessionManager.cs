@@ -15,6 +15,7 @@ public sealed class VaultSessionManager : IDisposable
     private VaultSession? _session;
     private byte[]? _adminTokenHash;
     private DateTimeOffset? _lastActivityUtc;
+    private long _generation;
 
     public bool IsUnlocked
     {
@@ -24,6 +25,22 @@ public sealed class VaultSessionManager : IDisposable
             {
                 LockIfIdleCore(DateTimeOffset.UtcNow);
                 return _session is not null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Changes whenever the vault is replaced or locked. Grants are tied to
+    /// this generation so a lock/unlock cycle invalidates older permissions.
+    /// </summary>
+    public long Generation
+    {
+        get
+        {
+            lock (_sync)
+            {
+                LockIfIdleCore(DateTimeOffset.UtcNow);
+                return _generation;
             }
         }
     }
@@ -39,6 +56,7 @@ public sealed class VaultSessionManager : IDisposable
 
             _session = newSession;
             _lastActivityUtc = DateTimeOffset.UtcNow;
+            _generation = unchecked(_generation + 1);
 
             var tokenBytes = RandomNumberGenerator.GetBytes(32);
             try
@@ -60,6 +78,40 @@ public sealed class VaultSessionManager : IDisposable
         {
             LockIfIdleCore(DateTimeOffset.UtcNow);
             if (!ValidateAdminTokenCore(adminToken))
+            {
+                return null;
+            }
+
+            _lastActivityUtc = DateTimeOffset.UtcNow;
+            return _session;
+        }
+    }
+
+    public (VaultSession? Session, long Generation) AcquireWithGeneration(string? adminToken)
+    {
+        lock (_sync)
+        {
+            LockIfIdleCore(DateTimeOffset.UtcNow);
+            if (!ValidateAdminTokenCore(adminToken))
+            {
+                return (null, _generation);
+            }
+
+            _lastActivityUtc = DateTimeOffset.UtcNow;
+            return (_session, _generation);
+        }
+    }
+
+    /// <summary>
+    /// Server-internal access path for a previously approved grant. The vault
+    /// generation is rechecked under the same lock used by vault lock/replace.
+    /// </summary>
+    public VaultSession? AcquireForGrant(long expectedGeneration)
+    {
+        lock (_sync)
+        {
+            LockIfIdleCore(DateTimeOffset.UtcNow);
+            if (_session is null || _generation != expectedGeneration)
             {
                 return null;
             }
@@ -157,6 +209,7 @@ public sealed class VaultSessionManager : IDisposable
         _session?.Dispose();
         _session = null;
         _lastActivityUtc = null;
+        _generation = unchecked(_generation + 1);
         ClearAdminTokenCore();
     }
 

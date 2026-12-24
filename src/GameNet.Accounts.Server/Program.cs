@@ -54,11 +54,26 @@ if (!string.IsNullOrWhiteSpace(connectionString))
 }
 
 builder.Services.AddSingleton<VaultSessionManager>();
+builder.Services.AddSingleton<CredentialGrantManager>();
 builder.Services.AddSingleton<DeviceRequestAuthenticator>();
 builder.Services.AddHostedService<VaultIdleLockService>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("credential-approval", limiter =>
+    {
+        limiter.PermitLimit = 10;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+        limiter.AutoReplenishment = true;
+    });
+    options.AddFixedWindowLimiter("credential-delivery", limiter =>
+    {
+        limiter.PermitLimit = 3;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+        limiter.AutoReplenishment = true;
+    });
     options.AddFixedWindowLimiter("vault-unlock", limiter =>
     {
         limiter.PermitLimit = 5;
@@ -136,6 +151,7 @@ app.MapAccountEndpoints();
 app.MapDeviceEndpoints();
 app.MapAssignmentEndpoints();
 app.MapClientEndpoints();
+app.MapCredentialGrantEndpoints();
 app.MapLauncherProfileEndpoints();
 app.MapAuditEndpoints();
 app.MapBackupEndpoints();

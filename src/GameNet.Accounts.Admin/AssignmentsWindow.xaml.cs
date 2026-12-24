@@ -111,6 +111,7 @@ public partial class AssignmentsWindow : Window
     {
         var selected = AssignmentsGrid.SelectedItem as AccountAssignmentSummary;
         DisableButton.IsEnabled = selected is not null;
+        GrantButton.IsEnabled = selected is not null;
 
         if (selected is null)
         {
@@ -156,6 +157,62 @@ public partial class AssignmentsWindow : Window
         catch (HttpRequestException)
         {
             StatusText.Text = "ارتباط با سرور برقرار نشد.";
+        }
+    }
+
+    private async void Grant_Click(object sender, RoutedEventArgs e)
+    {
+        if (AssignmentsGrid.SelectedItem is not AccountAssignmentSummary selected)
+        {
+            return;
+        }
+
+        var confirm = MessageBox.Show(
+            $"برای {selected.StationCode} و سرویس {selected.ServiceId} اجازه دریافت یک‌باره اطلاعات ورود صادر شود؟ این مجوز فقط ۴۵ ثانیه اعتبار دارد و یک‌بار مصرف است.",
+            "تأیید اجازه ورود",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        GrantButton.IsEnabled = false;
+        try
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"{ServerBaseUrl}/api/v1/admin/credential-grants")
+            {
+                Content = JsonContent.Create(new CredentialGrantRequest(selected.DeviceId, selected.ServiceId))
+            };
+            AddAdminToken(request);
+
+            using var response = await _httpClient.SendAsync(request);
+            if (!response.IsSuccessStatusCode)
+            {
+                var error = await response.Content.ReadFromJsonAsync<ApiError>();
+                StatusText.Text = error?.Message ?? $"صدور اجازه ورود ناموفق بود (کد {(int)response.StatusCode}).";
+                return;
+            }
+
+            var grant = await response.Content.ReadFromJsonAsync<CredentialGrantIssuedResponse>();
+            if (grant is null)
+            {
+                StatusText.Text = "پاسخ مجوز ورود از سرور خالی بود.";
+                return;
+            }
+
+            StatusText.Text = $"اجازه ورود یک‌بارمصرف برای {grant.StationCode} صادر شد و تا {grant.ExpiresAtUtc.ToLocalTime():HH:mm:ss} اعتبار دارد.";
+        }
+        catch (HttpRequestException)
+        {
+            StatusText.Text = "ارتباط با سرور برقرار نشد.";
+        }
+        finally
+        {
+            GrantButton.IsEnabled = AssignmentsGrid.SelectedItem is AccountAssignmentSummary;
         }
     }
 
