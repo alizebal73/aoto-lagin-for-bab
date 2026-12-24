@@ -81,6 +81,19 @@ function Install-Database([string]$InstallerPath) {
   $service=$null
   for($i=0;$i -lt 60;$i++){$service=Get-Service -Name "GameNetPostgreSQL17" -ErrorAction SilentlyContinue;if($null -ne $service -and $service.Status -eq "Running"){break};Start-Sleep -Seconds 2}
   if($null -eq $service -or $service.Status -ne "Running"){throw "PostgreSQL service did not start."}
+  # PostgreSQL is a local-only dependency. Keep the listener off the LAN.
+  $pgConfig=Join-Path $pgData "postgresql.conf"
+  if(-not(Test-Path -LiteralPath $pgConfig -PathType Leaf)){throw "PostgreSQL configuration file was not created."}
+  $configText=[IO.File]::ReadAllText($pgConfig)
+  if($configText -match "(?m)^[ \t]*#?[ \t]*listen_addresses[ \t]*="){
+   $configText=[regex]::Replace($configText,"(?m)^[ \t]*#?[ \t]*listen_addresses[ \t]*=.*$","listen_addresses = 'localhost'")
+  }else{
+   $configText += [Environment]::NewLine + "listen_addresses = 'localhost'" + [Environment]::NewLine
+  }
+  [IO.File]::WriteAllText($pgConfig,$configText,(New-Object Text.UTF8Encoding($false)))
+  Restart-Service -Name "GameNetPostgreSQL17" -Force
+  $service=Get-Service -Name "GameNetPostgreSQL17"
+  $service.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Running,[TimeSpan]::FromSeconds(60))
   $psql=Join-Path $pgPrefix "bin\psql.exe"
   if(-not(Test-Path -LiteralPath $psql -PathType Leaf)){throw "PostgreSQL command-line tools were not installed."}
   $sql=@("CREATE ROLE gamenet_accounts_app LOGIN PASSWORD '$appPassword';","CREATE DATABASE gamenet_accounts OWNER gamenet_accounts_app ENCODING 'UTF8';")

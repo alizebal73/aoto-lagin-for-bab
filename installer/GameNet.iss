@@ -132,7 +132,6 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  ConnectionInfo: String;
   Arguments: String;
 begin
   if CurStep = ssPostInstall then
@@ -164,15 +163,11 @@ begin
   if CurStep = ssDone then
   begin
     if IsServerRole then
-    begin
-      if LoadStringFromFile(ExpandConstant('{app}\ServerConnection.txt'), ConnectionInfo) then
-        MsgBox(
-          'نصب سرور و ادمین کامل شد.' + #13#10 + #13#10 +
-          'اطلاعات اتصال کلاینت روی دسکتاپ ذخیره شده است:' + #13#10 + #13#10 +
-          ConnectionInfo,
-          mbInformation,
-          MB_OK);
-    end
+      MsgBox(
+        'نصب سرور و ادمین کامل شد.' + #13#10 + #13#10 +
+        'اطلاعات اتصال کلاینت در فایل GameNet Client Connection.txt روی دسکتاپ ذخیره شده است.',
+        mbInformation,
+        MB_OK)
     else if IsClientRole then
       MsgBox(
         'نصب کلاینت کامل شد. پس از ثبت این کامپیوتر توسط مدیر، سرویس‌های مجاز نمایش داده می‌شوند.',
