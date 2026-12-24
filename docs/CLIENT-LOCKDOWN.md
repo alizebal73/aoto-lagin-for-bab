@@ -1,81 +1,57 @@
-# سخت‌سازی کیس مشتری و حالت Kiosk
+# تولید فایل Assigned Access برای Windows Pro
 
-## وضعیت فعلی
+این مرحله فقط یک فایل XML برای Restricted User Experience چندبرنامه‌ای می‌سازد. اسکریپت به سیستم policy اعمال نمی‌کند، WMI Bridge را اجرا نمی‌کند، حساب ایجاد نمی‌کند و هیچ registry یا firewall setting را تغییر نمی‌دهد.
 
-کلاینت WPF در این نسخه فقط یک برنامه در سطح رابط کاربری است و به‌تنهایی Windows Kiosk یا مرز امنیتی نیست. Fullscreen/TopMost بودن، Task Manager، Explorer، میانبرهای سیستمی یا اجرای ابزارهای دیگر را مسدود نمی‌کند.
+## چرا این مسیر برای کیس مشتری Pro است؟
 
-بنابراین تا تکمیل و آزمون سیاست OS-level، کلاینت برای استفاده بدون نظارت روی کیس مشتری آماده نهایی نیست.
-
-## تفاوت Windows Pro و Enterprise
-
-برای کیس‌های مشتری که Windows 10 Pro دارند:
-
-- Assigned Access در Windows Pro پشتیبانی می‌شود.
-- حالت single-app در Assigned Access برای UWP/Microsoft Edge است؛ برای کلاینت WPF باید حالت restricted user experience / multi-app بررسی شود.
-- Shell Launcher روی Windows Pro پشتیبانی نمی‌شود؛ برای آن Windows Enterprise، Education یا IoT Enterprise لازم است.
-
-برای کیس مدیر با Windows Enterprise/LTSC، Shell Launcher از نظر Edition قابل بررسی است؛ اما لازم نیست مدیر در Kiosk محدود شود.
+- Assigned Access در Windows Pro برای Restricted User Experience / multi-app پشتیبانی می‌شود.
+- Single-app Assigned Access برای UWP/Microsoft Edge است؛ برای کلاینت WPF باید حالت multi-app را بررسی کرد.
+- Shell Launcher روی Windows Pro پشتیبانی نمی‌شود؛ برای Shell Launcher باید Edition سازگار Enterprise/Education/IoT Enterprise داشته باشی.
+- Assigned Access باید فقط به یک حساب محلی استاندارد و غیر Administrator تخصیص داده شود.
 
 منابع رسمی:
-- Assigned Access و Editionهای پشتیبانی‌شده: https://learn.microsoft.com/en-us/windows/configuration/assigned-access/overview
-- مقایسه Single-app و Multi-app Kiosk: https://learn.microsoft.com/windows/configuration/kiosk/
-- Shell Launcher و Editionهای پشتیبانی‌شده: https://learn.microsoft.com/en-us/windows/configuration/kiosk-shelllauncher
-- Assigned Access CSP و محدودیت Shell Launcher روی Pro: https://learn.microsoft.com/windows/client-management/mdm/assignedaccess-csp
+- Assigned Access editions: https://learn.microsoft.com/en-us/windows/configuration/assigned-access/overview
+- Multi-app quickstart and PowerShell/WMI Bridge application: https://learn.microsoft.com/en-us/windows/configuration/assigned-access/quickstart-restricted-user-experience
+- Assigned Access configuration file / existing local account: https://learn.microsoft.com/en-us/windows/configuration/assigned-access/configuration-file
+- Shell Launcher editions and limitations: https://learn.microsoft.com/en-us/windows/configuration/shell-launcher/
 
-## تشخیص بدون تغییر تنظیمات
+## تولید فایل XML (بدون اعمال)
 
-روی هر کیس مشتری، PowerShell را با Administrator اجرا کن:
+PowerShell 5.1 شصت‌وچهاربیتی را با Administrator باز کن. یک حساب محلی استاندارد مشتری باید از قبل وجود داشته باشد؛ اسکریپت آن را نمی‌سازد.
 
-    .\scripts\inspect-kiosk-readiness.ps1 -OutputPath .\kiosk-readiness.json
+نمونه:
 
-این اسکریپت فقط Edition، Build، feature state، وضعیت AppIDSvc و کاربر فعلی را می‌خواند و JSON می‌سازد. هیچ حسابی ایجاد نمی‌کند و هیچ Kiosk/Firewall/Registry/Policy را تغییر نمی‌دهد.
+```powershell
+.\scripts\new-assigned-access-config.ps1 `
+  -CustomerAccount ".\GameNetPlayer" `
+  -ClientExecutablePath "C:\Program Files\GameNet\Client\GameNet.Accounts.Client.exe" `
+  -AllowedExecutablePaths @(
+    "C:\Program Files (x86)\Steam\Steam.exe",
+    "C:\Program Files (x86)\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe",
+    "D:\Games\Example\Game.exe"
+  ) `
+  -OutputPath ".\GameNet-AssignedAccess.xml"
+```
 
-## مسیر پیشنهادی برای کیس‌های Pro
+مسیرها فقط مثال هستند؛ باید روی همان کیس وجود داشته باشند. فهرست را با EXEهای واقعی لانچرها، خود بازی‌ها و helperهایی که واقعاً لازم‌اند تکمیل کن. اسکریپت مسیر UNC، مسیر ناقص، فایل موجودنباشد، و حساب Administrator را رد می‌کند و فقط مسیرهای دقیق EXE را داخل XML می‌نویسد.
 
-1. یک حساب محلی استاندارد و غیر Administrator مخصوص مشتری بساز.
-2. از Assigned Access در حالت restricted user experience (multi-app) استفاده کن؛ فقط GameNet Client، لانچرهای مجاز و پردازش‌های لازم را در فهرست قرار بده.
-3. حساب مدیر ویندوز را جدا نگه دار و دسترسی آن را برای تعمیر حفظ کن.
-4. اگر به جای دسکتاپ محدود، جایگزینی کامل Explorer لازم است، Windows Pro کافی نیست؛ نسخه پشتیبانی‌شده Enterprise/Education/IoT لازم خواهد بود.
-5. قبل از انتشار روی همه کیس‌ها، یک PC آزمایشی را خارج از ساعات کاری تنظیم کن.
+کلاینت GameNet به‌صورت پیش‌فرض هنگام ورود حساب مشتری auto-launch می‌شود. برای ساخت XML بدون auto-launch از `-DoNotAutoLaunchClient` استفاده کن.
 
-## مسیر پیشنهادی برای Enterprise
+## قبل از اعمال
 
-Shell Launcher می‌تواند برنامه Win32 را به‌جای Explorer اجرا کند؛ اما Shell Launcher به‌تنهایی اجرای سایر برنامه‌ها را مسدود نمی‌کند. باید با سیاست application control مناسب و آزمون دقیق تکمیل شود.
+۱. XML را بازبینی کن و از وجود EXEهای لازم برای Steam/Epic/Zula، بازی‌ها، anti-cheat و اجزای وابسته مطمئن شو.
 
-## معیار پذیرش
+۲. ابتدا روی یک کیس آزمایشی خارج از ساعات کار تست کن. Assigned Access multi-app از allowlist استفاده می‌کند؛ برنامه یا helper جاافتاده ممکن است اجرا نشود.
 
-- [ ] Edition/Build هر کیس ثبت شده است.
-- [ ] حساب استاندارد مشتری و حساب مدیر جدا هستند.
-- [ ] کلاینت فقط به‌عنوان برنامه مجاز اجرا می‌شود.
-- [ ] Task Manager، Explorer، Run، PowerShell و برنامه‌های غیرمجاز مطابق سیاست محدود شده‌اند.
-- [ ] راه خروج اضطراری مدیر کار می‌کند.
-- [ ] Alt+Tab، کلید Windows، Ctrl+Shift+Esc، Ctrl+Alt+Del، Restart، Crash کلاینت و قطع سرور آزمایش شده‌اند.
-- [ ] مدیر می‌تواند مستقل از حساب مشتری وارد ویندوز شود و تعمیر کند.
+۳. راه ورود مدیر ویندوز و مسیر حذف Assigned Access را پیش از فعال‌کردن policy آزمایش کن.
 
-## هشدار
+۴. Assigned Access را فقط با روش رسمی MDM Bridge WMI Provider، provisioning package یا MDM اعمال کن. اگر از PowerShell/WMI Bridge استفاده می‌شود، فرمان باید با حساب SYSTEM اجرا شود. این اسکریپت عمداً آن مرحله را اجرا نمی‌کند.
 
-در این مرحله هیچ سیاست Kiosk به‌صورت خودکار اعمال نمی‌شود. اعمال اشتباه Assigned Access یا Shell Launcher ممکن است کاربر را از سیستم بیرون نگه دارد؛ اول یک کیس آزمایشی، سپس rollout.
+## مرزها و خطرها
 
-
-## وضعیت آنلاین
-- کلاینت هر ۳۰ ثانیه از endpoint امضاشده فهرست سرویس‌ها استفاده می‌کند؛ این درخواست همچنین LastSeenAtUtc را در سرور به‌روز می‌کند.
-- پنل مدیر کیس را در صورت مشاهده در ۹۰ ثانیه اخیر آنلاین نشان می‌دهد.
-- صرف قطع heartbeat به معنی توقف فوری بازی نیست؛ در صورت عدم ارتباط، کلاینت اجرای لانچر جدید را fail-closed متوقف می‌کند. اگر مدیر تخصیص/اکانت را لغو کند یا خود دستگاه را غیرفعال کند، کلاینت در heartbeat بعدی فقط فرایند لانچری را که GameNet آغاز کرده می‌بندد و در صورت منع Windows تلاش بعدی را نگه می‌دارد. اگر خود بازی به فرایند جداگانه تبدیل شده باشد، بستن آن تضمین نشده است.
-
-
-## واکنش به لغو تخصیص
-- کلاینت در heartbeat امضاشده هر ۳۰ ثانیه، فهرست مجوزهای جاری را دریافت می‌کند.
-- اگر یک سرویس از تخصیص‌ها حذف شود، کلاینت همان فرایند لانچری را که GameNet برای آن سرویس اجرا کرده ابتدا با درخواست بستن پنجره و سپس در صورت نیاز با پایان‌دادن process tree متوقف می‌کند.
-- اگر خود دستگاه غیرفعال یا کلیدش باطل شود، کلاینت فرایندهای لانچرِ تحت مالکیت GameNet را متوقف می‌کند.
-- این اقدام برنامه‌ای را که کاربر خارج از GameNet اجرا کرده هدف نمی‌گیرد و پایان یک بازیِ از قبل جداشده از فرایند لانچر را تضمین نمی‌کند؛ کنترل Kiosk و Windows policy همچنان لازم است.
-
-
-## سازگاری Windows Pro در کیس‌های مشتری
-- برای کلاینت WPF روی Windows Pro مسیر مناسب، Assigned Access در حالت restricted user experience / multi-app است؛ single-app Assigned Access برای UWP/Microsoft Edge است.
-- Shell Launcher روی Pro در دسترس نیست؛ این قابلیت به Enterprise/Education/IoT Enterprise نیاز دارد.
-- در Windows 10 نسخه 2004 و جدیدتر، AppLocker پس از به‌روزرسانی لازم می‌تواند روی همه Editionها policy را enforce کند؛ روی هر کیس باید وضعیت servicing و Application Identity service بررسی شود.
-- منابع رسمی:
-  - https://learn.microsoft.com/en-us/windows/configuration/assigned-access/overview
-  - https://learn.microsoft.com/windows/configuration/kiosk/
-  - https://learn.microsoft.com/windows/configuration/shell-launcher/
-  - https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/applocker/requirements-to-use-applocker
+- XML تولیدشده، AppLocker policy جداگانه نیست؛ Assigned Access restricted experience خودش policyهای مربوط به تجربه محدود را اعمال می‌کند.
+- Shell Launcher برای Windows Pro قابل استفاده نیست.
+- AppLocker path rule برای مسیرهایی که کاربر استاندارد می‌تواند در آن‌ها فایل بنویسد امن نیست؛ پوشه Program Files مناسب‌تر از Downloads/Temp/Profile است.
+- مسیر EXE لانچر به‌تنهایی تضمین نمی‌کند تمام child-processها یا anti-cheatها مجاز خواهند بود.
+- از allow rule سراسری روی مسیرهای writable یا wildcardهایی که همه EXEها را باز می‌گذارند استفاده نکن.
+- هیچ Policy در این مرحله خودکار اعمال نمی‌شود؛ rollout فقط پس از آزمون دستی و حفظ حساب مدیر انجام شود.

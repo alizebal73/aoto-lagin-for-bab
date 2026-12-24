@@ -144,7 +144,7 @@
 - Firewall اسکریپت نصب، خروجی عمومی خود فایل‌های اجرایی GameNet را مسدود می‌کند؛ لانچرهای Steam/Epic/Zula و خود بازی‌ها جدا هستند و ممکن است برای ورود/بازی اینترنت لازم داشته باشند.
 - رمز یا کد MFA در این نسخه به کلاینت تحویل داده نمی‌شود.
 
-## تشخیص آمادگی Kiosk
+## ساخت فایل پیکربندی Kiosk برای Windows Pro\n\nبرای ساخت XML مخصوص Assigned Access multi-app بدون اعمال آن روی سیستم، از `scripts\\new-assigned-access-config.ps1` استفاده کن. راهنمای کامل و نمونه‌ی فهرست EXEها در [CLIENT-LOCKDOWN.md](docs/CLIENT-LOCKDOWN.md) است. اسکریپت هیچ policy یا حساب ویندوزی را تغییر نمی‌دهد.\n\n## تشخیص آمادگی Kiosk
 
 روی هر کیس مشتری با PowerShell Administrator اجرا کن: inspect-kiosk-readiness.ps1 -OutputPath kiosk-readiness.json. این فرمان فقط Edition/Build و قابلیت‌های Kiosk را می‌خواند و هیچ Policy را تغییر نمی‌دهد. برای Windows Pro مسیر Assigned Access restricted user experience را بررسی کن؛ Shell Launcher روی Pro پشتیبانی نمی‌شود.
 
