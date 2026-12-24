@@ -28,6 +28,14 @@ public sealed class DeviceRequestAuthenticatorTests
             .UseNpgsql(connectionString)
             .Options;
         var factory = new TestDbContextFactory(options);
+
+        // The authentication test may run in parallel with the migration smoke test.
+        // Ensure its schema independently before inserting a device or audit event.
+        await using (var migrationDb = await factory.CreateDbContextAsync())
+        {
+            await migrationDb.Database.MigrateAsync();
+        }
+
         var deviceId = Guid.NewGuid();
         var stationCode = $"CI-{Guid.NewGuid():N}"[..23];
 
