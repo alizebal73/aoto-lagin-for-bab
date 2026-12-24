@@ -51,22 +51,81 @@ public partial class MainWindow : Window
                 return;
             }
 
-            StationText.Text = $"کامپیوتر ثبت‌شده: {_identity.StationCode}";
-            ServerStatusText.Text = "در حال دریافت سرویس‌های مجاز این کامپیوتر...";
-            var result = await _apiClient.GetMyServicesAsync(_identity);
-            ShowAssignedServices(result.Services);
-
-            ServerStatusDot.Fill = new SolidColorBrush(Color.FromRgb(57, 190, 130));
-            ServerStatusText.Text = "ارتباط امن با سرور مدیر برقرار است";
-            FooterText.Text = result.Services.Count == 0
-                ? "برای این کامپیوتر هنوز هیچ سرویس یا اکانتی تخصیص داده نشده است."
-                : $"{result.Services.Count} سرویس برای این کامپیوتر مجاز شده است.";
+            await LoadAssignedServicesAsync();
+        }
+        catch (ClientApiException exception) when (exception.Code == "device_reenrollment_required")
+        {
+            await ReenrollAfterManagerResetAsync();
         }
         catch (ClientApiException exception) { SetDisconnected(exception.Message); }
         catch (HttpRequestException) { SetDisconnected("ارتباط امن با سرور برقرار نشد. سرور، شبکه داخلی و گواهی TLS را بررسی کن."); }
         catch (CryptographicException) { SetDisconnected("هویت رمزنگاری‌شده این کامپیوتر قابل بازکردن نیست. از مدیر بخواه دستگاه را دوباره ثبت کند."); }
         catch (IOException) { SetDisconnected("فایل هویت محلی کامپیوتر قابل خواندن نیست."); }
         catch (InvalidOperationException exception) { SetDisconnected(exception.Message); }
+    }
+
+    private async Task ReenrollAfterManagerResetAsync()
+    {
+        _identity?.Dispose();
+        _identity = null;
+        DeviceIdentityStore.Delete();
+
+        SetDisconnected("مدیر ثبت این کیس را بازنشانی کرده است. کد ثبت جدید لازم است.");
+        if (_apiClient is null) return;
+
+        try
+        {
+            var enrollment = new EnrollmentWindow(_apiClient) { Owner = this };
+            if (enrollment.ShowDialog() != true)
+            {
+                SetDisconnected("برای استفاده از این کیس، ثبت مجدد با کد مدیر لازم است.");
+                return;
+            }
+
+            _identity = DeviceIdentityStore.TryLoad();
+            if (_identity is null)
+            {
+                SetDisconnected("ثبت مجدد انجام نشد؛ هویت این کامپیوتر ذخیره نشده است.");
+                return;
+            }
+
+            await LoadAssignedServicesAsync();
+        }
+        catch (ClientApiException exception)
+        {
+            SetDisconnected(exception.Message);
+        }
+        catch (HttpRequestException)
+        {
+            SetDisconnected("ارتباط امن با سرور برقرار نشد. ثبت مجدد کامل نشد.");
+        }
+        catch (CryptographicException)
+        {
+            SetDisconnected("ساخت یا ذخیره کلید دستگاه انجام نشد.");
+        }
+        catch (IOException)
+        {
+            SetDisconnected("ذخیره هویت دستگاه انجام نشد.");
+        }
+    }
+
+    private async Task LoadAssignedServicesAsync()
+    {
+        if (_apiClient is null || _identity is null)
+        {
+            throw new InvalidOperationException("Client identity is unavailable.");
+        }
+
+        StationText.Text = $"کامپیوتر ثبت‌شده: {_identity.StationCode}";
+        ServerStatusText.Text = "در حال دریافت سرویس‌های مجاز این کامپیوتر...";
+        var result = await _apiClient.GetMyServicesAsync(_identity);
+        ShowAssignedServices(result.Services);
+
+        ServerStatusDot.Fill = new SolidColorBrush(Color.FromRgb(57, 190, 130));
+        ServerStatusText.Text = "ارتباط امن با سرور مدیر برقرار است";
+        FooterText.Text = result.Services.Count == 0
+            ? "برای این کامپیوتر هنوز هیچ سرویس یا اکانتی تخصیص داده نشده است."
+            : $"{result.Services.Count} سرویس برای این کامپیوتر مجاز شده است.";
     }
 
     private void ShowAssignedServices(IReadOnlyList<GameNet.Accounts.Contracts.ClientServiceItem> services)
@@ -138,6 +197,10 @@ public partial class MainWindow : Window
             }
 
             await _launcherProcessService.StartAsync(service);
+        }
+        catch (ClientApiException exception) when (exception.Code == "device_reenrollment_required")
+        {
+            await ReenrollAfterManagerResetAsync();
         }
         catch (ClientApiException exception)
         {

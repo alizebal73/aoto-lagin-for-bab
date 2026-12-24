@@ -25,7 +25,7 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Content="افزودن کامپیوتر" Click="Add_Click" Background="#5268A8"/>
                 <Button x:Name="EditButton" Content="ویرایش" Click="Edit_Click" IsEnabled="False"/>
-                <Button x:Name="TokenButton" Content="کد ثبت جدید" Click="RotateToken_Click" IsEnabled="False"/>
+                <Button x:Name="TokenButton" Content="کد ثبت جدید / بازنشانی" Click="RotateToken_Click" IsEnabled="False"/>
                 <Button Content="بستن" Click="Close_Click"/>
             </StackPanel>
         </Grid>

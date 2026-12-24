@@ -106,10 +106,33 @@ public static class ClientEndpoints
         CancellationToken cancellationToken)
     {
         var device = await authenticator.AuthenticateAsync(context, cancellationToken);
-        if (device is null)
-            return Results.Json(new ApiError("device_authentication_failed", "هویت این کامپیوتر معتبر نیست."),
-                statusCode: StatusCodes.Status401Unauthorized);
         if (dbFactory is null) return DatabaseNotConfigured();
+
+        if (device is null)
+        {
+            // A manager-reset device has no public key until the client completes enrollment again.
+            if (Guid.TryParse(
+                context.Request.Headers[DeviceRequestAuthenticator.DeviceIdHeader].ToString(),
+                out var candidateDeviceId))
+            {
+                await using var statusDb = await dbFactory.CreateDbContextAsync(cancellationToken);
+                var registration = await statusDb.Devices.AsNoTracking()
+                    .SingleOrDefaultAsync(item => item.Id == candidateDeviceId, cancellationToken);
+
+                if (registration is { IsEnabled: true, DevicePublicKey: null, EnrolledAtUtc: null })
+                {
+                    return Results.Json(
+                        new ApiError(
+                            "device_reenrollment_required",
+                            "مدیر ثبت این کامپیوتر را بازنشانی کرده است؛ کد ثبت جدید را وارد کن."),
+                        statusCode: StatusCodes.Status409Conflict);
+                }
+            }
+
+            return Results.Json(
+                new ApiError("device_authentication_failed", "هویت این کامپیوتر معتبر نیست یا دستگاه غیرفعال شده است."),
+                statusCode: StatusCodes.Status401Unauthorized);
+        }
 
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         // Revoke access immediately when either the assignment or managed account is disabled.

@@ -197,11 +197,21 @@ public static partial class DeviceEndpoints
             return Results.Conflict(new ApiError("device_disabled", "ابتدا کامپیوتر را فعال کن."));
         }
 
-        if (device.EnrolledAtUtc is not null)
+        var wasEnrolled = device.EnrolledAtUtc is not null
+            || device.DevicePublicKey is not null;
+
+        if (wasEnrolled)
         {
-            return Results.Conflict(new ApiError(
-                "device_already_enrolled",
-                "این کامپیوتر قبلاً ثبت شده است؛ برای تعویض کلید باید فرایند بازیابی دستگاه انجام شود."));
+            // Revoke the old device key immediately. Existing account assignments remain bound
+            // to the StationCode/DeviceId and become usable again only after a fresh enrollment.
+            await db.DeviceRequestNonces
+                .Where(item => item.DeviceId == device.Id)
+                .ExecuteDeleteAsync(cancellationToken);
+
+            device.DevicePublicKey = null;
+            device.DeviceCertificateThumbprint = null;
+            device.EnrolledAtUtc = null;
+            device.LastSeenAtUtc = null;
         }
 
         var tokenBytes = RandomNumberGenerator.GetBytes(32);

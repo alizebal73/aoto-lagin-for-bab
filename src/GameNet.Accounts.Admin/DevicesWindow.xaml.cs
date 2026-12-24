@@ -104,6 +104,16 @@ public partial class DevicesWindow : Window
             return;
         }
 
+        if (selected.IsEnrolled)
+        {
+            var confirm = MessageBox.Show(
+                "این کار کلید قبلی را فوراً باطل می‌کند و کامپیوتر فعلی دسترسی‌اش را از دست می‌دهد. تخصیص‌های اکانت حفظ می‌شوند، اما روی همان کیس باید کد جدید وارد شود. ادامه می‌دهی؟",
+                "بازنشانی ثبت کامپیوتر",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+            if (confirm != MessageBoxResult.Yes) return;
+        }
+
         try
         {
             using var request = new HttpRequestMessage(
@@ -137,7 +147,8 @@ public partial class DevicesWindow : Window
     {
         var selected = DevicesGrid.SelectedItem as DeviceSummary;
         EditButton.IsEnabled = selected is not null;
-        TokenButton.IsEnabled = selected is { IsEnabled: true, IsEnrolled: false };
+        TokenButton.IsEnabled = selected is { IsEnabled: true };
+        TokenButton.Content = selected?.IsEnrolled == true ? "بازنشانی ثبت" : "کد ثبت جدید";
     }
 
     private async void DevicesGrid_DoubleClick(object sender, MouseButtonEventArgs e)
