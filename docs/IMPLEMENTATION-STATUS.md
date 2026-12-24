@@ -36,6 +36,8 @@
 - [x] اجرای Server به‌صورت Windows Service با حساب LocalSystem و Recovery actions
 - [x] انتشار self-contained Windows x64
 - [x] GitHub Actions برای Build/Test/Publish ویندوزی
+- [x] تست مهاجرت EF Core روی PostgreSQL 17 در CI
+- [x] تست DPAPI CurrentUser و امضای کلید هویت کلاینت روی Windows
 
 ## هنوز تکمیل نشده — مانع استفاده عملیاتی
 
