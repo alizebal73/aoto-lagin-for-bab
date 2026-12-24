@@ -1,4 +1,6 @@
 using System.Net;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using GameNet.Accounts.Contracts;
 using GameNet.Accounts.Security;
@@ -6,13 +8,41 @@ using GameNet.Accounts.Server.Data;
 using GameNet.Accounts.Server.Endpoints;
 using GameNet.Accounts.Server.Data.Entities;
 using GameNet.Accounts.Server.Services;
+using GameNet.Accounts.Server.Security;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.WebHost.UseUrls(builder.Configuration["Urls"] ?? "http://127.0.0.1:5080");
 
-var connectionString = builder.Configuration.GetConnectionString("GameNet");
+// The manager API is loopback-only. A separate HTTPS listener is exposed on the
+// configured private LAN IP only when a valid local certificate pin is configured.
+var tlsThumbprint = NormalizeThumbprint(builder.Configuration["Tls:CertificateSha256"]);
+if (tlsThumbprint is null)
+{
+    builder.WebHost.UseUrls("http://127.0.0.1:5080");
+}
+else
+{
+    var certificate = LoadServerCertificate(tlsThumbprint);
+    var lanIpText = builder.Configuration["Tls:LanIpAddress"] ?? "192.168.0.9";
+    var httpsPort = builder.Configuration.GetValue("Tls:LanPort", 5081);
+
+    if (!IPAddress.TryParse(lanIpText, out var lanIp) || !IsPrivateIpv4(lanIp)
+        || httpsPort is < 1024 or > 65535)
+    {
+        certificate.Dispose();
+        throw new InvalidOperationException("TLS LAN binding must use a private IPv4 address and a valid TCP port.");
+    }
+
+    builder.WebHost.ConfigureKestrel(options =>
+    {
+        options.Listen(IPAddress.Loopback, 5080);
+        options.Listen(lanIp, httpsPort, listenOptions => listenOptions.UseHttps(certificate));
+    });
+}
+
+var connectionString = ServerSecretStore.TryLoadDatabaseConnectionString()
+    ?? builder.Configuration.GetConnectionString("GameNet");
 if (!string.IsNullOrWhiteSpace(connectionString))
 {
     builder.Services.AddDbContextFactory<GameNetDbContext>(options =>
@@ -384,4 +414,72 @@ static IResult UnauthorizedResult(ApiError error) =>
 
 public partial class Program
 {
+}
+
+
+static string? NormalizeThumbprint(string? value)
+{
+    if (string.IsNullOrWhiteSpace(value)) return null;
+    var normalized = new string(value.Where(Uri.IsHexDigit).ToArray()).ToUpperInvariant();
+    if (normalized.Length != 64)
+        throw new InvalidOperationException("TLS certificate pin must be 64 hexadecimal SHA-256 characters.");
+    return normalized;
+}
+
+static X509Certificate2 LoadServerCertificate(string sha256Thumbprint)
+{
+    using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
+    store.Open(OpenFlags.ReadOnly);
+
+    var expected = Convert.FromHexString(sha256Thumbprint);
+    X509Certificate2? selected = null;
+    try
+    {
+        foreach (var candidate in store.Certificates)
+        {
+            var actual = candidate.GetCertHash(HashAlgorithmName.SHA256);
+            try
+            {
+                if (CryptographicOperations.FixedTimeEquals(actual, expected))
+                {
+                    selected = new X509Certificate2(candidate);
+                    break;
+                }
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(actual);
+            }
+        }
+    }
+    finally
+    {
+        CryptographicOperations.ZeroMemory(expected);
+    }
+
+    if (selected is null || !selected.HasPrivateKey)
+    {
+        selected?.Dispose();
+        throw new InvalidOperationException("The configured TLS certificate was not found in LocalMachine\\My or has no private key.");
+    }
+
+    var now = DateTime.UtcNow;
+    if (now < selected.NotBefore.ToUniversalTime() || now > selected.NotAfter.ToUniversalTime())
+    {
+        selected.Dispose();
+        throw new InvalidOperationException("The TLS certificate is outside its validity period.");
+    }
+
+    return selected;
+}
+
+static bool IsPrivateIpv4(IPAddress address)
+{
+    if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || IPAddress.IsLoopback(address))
+        return false;
+
+    var bytes = address.GetAddressBytes();
+    return bytes[0] == 10
+        || (bytes[0] == 172 && bytes[1] is >= 16 and <= 31)
+        || (bytes[0] == 192 && bytes[1] == 168);
 }

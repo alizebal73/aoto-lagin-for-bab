@@ -1,0 +1,52 @@
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidateSet("Server", "Admin", "Client", "All")]
+    [string]$Role,
+    [string]$InstallRoot = "$env:ProgramFiles\GameNet"
+)
+
+$ErrorActionPreference = "Stop"
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw "Run this uninstaller from PowerShell as Administrator."
+}
+
+$roles = if ($Role -eq "All") { @("Server", "Admin", "Client") } else { @($Role) }
+$shortcutDirectory = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\GameNet"
+foreach ($item in $roles) {
+    if ($item -eq "Server") {
+        $taskName = "GameNetAccountsServer"
+        Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+        for ($attempt = 0; $attempt -lt 10; $attempt++) {
+            $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+            if ($null -eq $task -or $task.State -ne "Running") { break }
+            Start-Sleep -Milliseconds 500
+        }
+        Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+    }
+
+    $directory = Join-Path $InstallRoot $item
+    if (Test-Path -LiteralPath $directory) {
+        Remove-Item -LiteralPath $directory -Recurse -Force
+    }
+
+    if ($item -eq "Admin") {
+        Remove-Item -LiteralPath (Join-Path $shortcutDirectory "Manager.lnk") -Force -ErrorAction SilentlyContinue
+    }
+    elseif ($item -eq "Client") {
+        Remove-Item -LiteralPath (Join-Path $shortcutDirectory "GameNet Launcher.lnk") -Force -ErrorAction SilentlyContinue
+    }
+
+    $exeName = switch ($item) {
+        "Server" { "GameNet.Accounts.Server.exe" }
+        "Admin" { "GameNet.Accounts.Admin.exe" }
+        "Client" { "GameNet.Accounts.Client.exe" }
+    }
+    Get-NetFirewallRule -DisplayName "GameNet Offline - Block Internet - $exeName" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+}
+
+if ($Role -eq "All") {
+    Remove-Item -LiteralPath $shortcutDirectory -Force -ErrorAction SilentlyContinue
+}
+Write-Host "Selected GameNet application components were removed." -ForegroundColor Green
+Write-Host "PostgreSQL, database secrets, vault state, TLS certificates and backups were NOT deleted."

@@ -87,6 +87,10 @@ Write-Host "TLS endpoint: https://${LanIpAddress}:$HttpsPort" -ForegroundColor G
 Write-Host "DNS name: $DnsName"
 Write-Host "SHA-256 pin: $certificateSha256"
 Write-Host "Public certificate: $publicCertificatePath"
-Write-Host "Restart the server process to enable HTTPS." -ForegroundColor Yellow
+Write-Host "Restarting the installed GameNet server task, if it exists..." -ForegroundColor Yellow
+if (Get-ScheduledTask -TaskName "GameNetAccountsServer" -ErrorAction SilentlyContinue) {
+    Stop-ScheduledTask -TaskName "GameNetAccountsServer" -ErrorAction SilentlyContinue
+    Start-ScheduledTask -TaskName "GameNetAccountsServer"
+}
 Write-Host "Copy the .cer to every customer PC and run scripts\trust-server-certificate.ps1 as Administrator."
 Write-Host "Run the server under the Windows account that created this certificate, or grant its service identity access to the private key."
