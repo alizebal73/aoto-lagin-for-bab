@@ -60,7 +60,7 @@ Shell Launcher می‌تواند برنامه Win32 را به‌جای Explorer 
 ## وضعیت آنلاین
 - کلاینت هر ۳۰ ثانیه از endpoint امضاشده فهرست سرویس‌ها استفاده می‌کند؛ این درخواست همچنین LastSeenAtUtc را در سرور به‌روز می‌کند.
 - پنل مدیر کیس را در صورت مشاهده در ۹۰ ثانیه اخیر آنلاین نشان می‌دهد.
-- قطع heartbeat به معنی توقف اجباری بازی یا خروج از حسابی که از قبل وارد شده نیست. پایان‌دادن از راه دور به session/process هنوز پیاده‌سازی نشده است.
+- صرف قطع heartbeat به معنی توقف فوری بازی نیست؛ در صورت عدم ارتباط، کلاینت اجرای لانچر جدید را fail-closed متوقف می‌کند. اگر مدیر تخصیص/اکانت را لغو کند یا خود دستگاه را غیرفعال کند، کلاینت در heartbeat بعدی فقط فرایند لانچری را که GameNet آغاز کرده می‌بندد و در صورت منع Windows تلاش بعدی را نگه می‌دارد. اگر خود بازی به فرایند جداگانه تبدیل شده باشد، بستن آن تضمین نشده است.
 
 
 ## واکنش به لغو تخصیص
@@ -68,3 +68,14 @@ Shell Launcher می‌تواند برنامه Win32 را به‌جای Explorer 
 - اگر یک سرویس از تخصیص‌ها حذف شود، کلاینت همان فرایند لانچری را که GameNet برای آن سرویس اجرا کرده ابتدا با درخواست بستن پنجره و سپس در صورت نیاز با پایان‌دادن process tree متوقف می‌کند.
 - اگر خود دستگاه غیرفعال یا کلیدش باطل شود، کلاینت فرایندهای لانچرِ تحت مالکیت GameNet را متوقف می‌کند.
 - این اقدام برنامه‌ای را که کاربر خارج از GameNet اجرا کرده هدف نمی‌گیرد و پایان یک بازیِ از قبل جداشده از فرایند لانچر را تضمین نمی‌کند؛ کنترل Kiosk و Windows policy همچنان لازم است.
+
+
+## سازگاری Windows Pro در کیس‌های مشتری
+- برای کلاینت WPF روی Windows Pro مسیر مناسب، Assigned Access در حالت restricted user experience / multi-app است؛ single-app Assigned Access برای UWP/Microsoft Edge است.
+- Shell Launcher روی Pro در دسترس نیست؛ این قابلیت به Enterprise/Education/IoT Enterprise نیاز دارد.
+- در Windows 10 نسخه 2004 و جدیدتر، AppLocker پس از به‌روزرسانی لازم می‌تواند روی همه Editionها policy را enforce کند؛ روی هر کیس باید وضعیت servicing و Application Identity service بررسی شود.
+- منابع رسمی:
+  - https://learn.microsoft.com/en-us/windows/configuration/assigned-access/overview
+  - https://learn.microsoft.com/windows/configuration/kiosk/
+  - https://learn.microsoft.com/windows/configuration/shell-launcher/
+  - https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/applocker/requirements-to-use-applocker

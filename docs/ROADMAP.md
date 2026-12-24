@@ -46,7 +46,7 @@
 - [x] فایروال خروجی برای خود برنامه‌های GameNet
 - [x] اسکریپت نصب/حذف اولیه و self-contained publish
 - [x] CI ویندوزی تعریف شده
-- [ ] Build/Test/Publish سبز برای آخرین HEAD `2fb1da2`؛ اجرای HEAD جدید پس از اصلاحات process-stop در جریان است
+- [x] Build/Test/Test PostgreSQL/Publish سبز برای HEAD `efc46540`; ۳۰ تست Windows + ۷ تست PostgreSQL
 - [ ] Kiosk واقعی/OS-level برای کیس مشتری
 - [x] Windows Service واقعی با LocalSystem و recovery actions
 - [ ] MSI/Setup کامل و upgrade/rollback
