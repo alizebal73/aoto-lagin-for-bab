@@ -123,7 +123,7 @@ try {
     $writer.WriteStartElement("Profile", "http://schemas.microsoft.com/AssignedAccess/2017/config")
     $writer.WriteAttributeString("Id", $profileId)
 
-    $writer.WriteStartElement("AllAppList", "http://schemas.microsoft.com/AssignedAccess/2017/config")
+    $writer.WriteStartElement("AllAppsList", "http://schemas.microsoft.com/AssignedAccess/2017/config")
     $writer.WriteStartElement("AllowedApps", "http://schemas.microsoft.com/AssignedAccess/2017/config")
 
     foreach ($exe in $allowed) {
@@ -142,7 +142,7 @@ try {
     }
 
     $writer.WriteEndElement() # AllowedApps
-    $writer.WriteEndElement() # AllAppList
+    $writer.WriteEndElement() # AllAppsList
 
     $startLayout = @'
 <LayoutModificationTemplate xmlns:defaultlayout="http://schemas.microsoft.com/Start/2014/FullDefaultLayout"

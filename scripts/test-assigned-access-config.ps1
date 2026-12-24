@@ -56,7 +56,7 @@ try {
         throw "Assigned Access XML does not target the expected standard local user."
     }
 
-    $appNodes = $xml.SelectNodes("/aa:AssignedAccessConfiguration/aa:Profiles/aa:Profile/aa:AllAppList/aa:AllowedApps/aa:App", $namespace)
+    $appNodes = $xml.SelectNodes("/aa:AssignedAccessConfiguration/aa:Profiles/aa:Profile/aa:AllAppsList/aa:AllowedApps/aa:App", $namespace)
     if ($appNodes.Count -ne 2) {
         throw "Assigned Access XML should contain exactly two approved executable entries; found $($appNodes.Count)."
     }
