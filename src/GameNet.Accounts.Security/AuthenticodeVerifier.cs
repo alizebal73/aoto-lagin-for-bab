@@ -83,8 +83,8 @@ public static class AuthenticodeVerifier
 
         VerifyTrust(fullPath, stream.SafeFileHandle);
 
-        using var signer = X509Certificate.CreateFromSignedFile(fullPath);
-        var certificateBytes = signer.GetRawCertData();
+        using var signer = X509CertificateLoader.LoadCertificateFromSignedFile(fullPath);
+        var certificateBytes = signer.Export(X509ContentType.Cert);
         var hash = SHA256.HashData(certificateBytes);
 
         try
