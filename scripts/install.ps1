@@ -76,9 +76,22 @@ function Start-InstalledServerService([string]$ExecutablePath) {
 }
 if (Test-Path -LiteralPath $backup) { throw "A previous rollback folder already exists: $backup. Recover it before continuing." }
 if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
+$sourceItems = @(Get-ChildItem -LiteralPath $source -Force -ErrorAction Stop)
+if ($sourceItems.Count -eq 0) { throw "Publish directory is empty: $source." }
 New-Item -ItemType Directory -Path $staging -Force | Out-Null
-try { Copy-Item -Path (Join-Path $source "*") -Destination $staging -Recurse -Force }
-catch { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue; throw }
+try {
+    foreach ($item in $sourceItems) {
+        Copy-Item -LiteralPath $item.FullName -Destination $staging -Recurse -Force -ErrorAction Stop
+    }
+    $stagedExe = Join-Path $staging $expectedExe
+    if (-not (Test-Path -LiteralPath $stagedExe -PathType Leaf)) {
+        throw "The staged installation is missing the required executable: $stagedExe."
+    }
+}
+catch {
+    Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+    throw
+}
 
 try {
     if ($Role -eq "Server") {
@@ -94,16 +107,42 @@ try {
     Move-Item -LiteralPath $staging -Destination $destination
     $newInstalled = $true
     $installedExe=Join-Path $destination $expectedExe
+    if (-not (Test-Path -LiteralPath $installedExe -PathType Leaf)) {
+        throw "The installation copy did not create the expected executable: $installedExe."
+    }
     New-Item -ItemType Directory -Path $shortcutDirectory -Force | Out-Null
+    if (-not [string]::IsNullOrWhiteSpace($desktopShortcutDirectory)) {
+        New-Item -ItemType Directory -Path $desktopShortcutDirectory -Force | Out-Null
+    }
     switch ($Role) {
         "Server" { Start-InstalledServerService $installedExe }
         "Admin" {
-            New-GameNetShortcut (Join-Path $shortcutDirectory "Manager.lnk") $installedExe $destination "GameNet manager dashboard"
-            if (-not [string]::IsNullOrWhiteSpace($desktopShortcutDirectory)) { New-GameNetShortcut (Join-Path $desktopShortcutDirectory "GameNet Manager.lnk") $installedExe $destination "GameNet manager dashboard" }
+            $startMenuLink = Join-Path $shortcutDirectory "Manager.lnk"
+            New-GameNetShortcut $startMenuLink $installedExe $destination "GameNet manager dashboard"
+            if (-not (Test-Path -LiteralPath $startMenuLink -PathType Leaf)) {
+                throw "The GameNet Manager Start Menu shortcut was not created: $startMenuLink."
+            }
+            if (-not [string]::IsNullOrWhiteSpace($desktopShortcutDirectory)) {
+                $desktopLink = Join-Path $desktopShortcutDirectory "GameNet Manager.lnk"
+                New-GameNetShortcut $desktopLink $installedExe $destination "GameNet manager dashboard"
+                if (-not (Test-Path -LiteralPath $desktopLink -PathType Leaf)) {
+                    throw "The GameNet Manager desktop shortcut was not created: $desktopLink."
+                }
+            }
         }
         "Client" {
-            New-GameNetShortcut (Join-Path $shortcutDirectory "GameNet Launcher.lnk") $installedExe $destination "GameNet customer launcher"
-            if (-not [string]::IsNullOrWhiteSpace($desktopShortcutDirectory)) { New-GameNetShortcut (Join-Path $desktopShortcutDirectory "GameNet Launcher.lnk") $installedExe $destination "GameNet customer launcher" }
+            $startMenuLink = Join-Path $shortcutDirectory "GameNet Launcher.lnk"
+            New-GameNetShortcut $startMenuLink $installedExe $destination "GameNet customer launcher"
+            if (-not (Test-Path -LiteralPath $startMenuLink -PathType Leaf)) {
+                throw "The GameNet Launcher Start Menu shortcut was not created: $startMenuLink."
+            }
+            if (-not [string]::IsNullOrWhiteSpace($desktopShortcutDirectory)) {
+                $desktopLink = Join-Path $desktopShortcutDirectory "GameNet Launcher.lnk"
+                New-GameNetShortcut $desktopLink $installedExe $destination "GameNet customer launcher"
+                if (-not (Test-Path -LiteralPath $desktopLink -PathType Leaf)) {
+                    throw "The GameNet Launcher desktop shortcut was not created: $desktopLink."
+                }
+            }
         }
     }
     $ruleName="GameNet Offline - Block Internet - $expectedExe"

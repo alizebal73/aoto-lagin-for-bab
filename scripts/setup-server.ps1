@@ -7,6 +7,24 @@ param(
  [string]$LanIpAddress="192.168.0.9"
 )
 $ErrorActionPreference="Stop"
+$script:SetupLogPath=$null
+try {
+ $logDirectory=Join-Path $env:ProgramData "GameNet\Logs"
+ New-Item -ItemType Directory -Path $logDirectory -Force|Out-Null
+ $script:SetupLogPath=Join-Path $logDirectory "server-install.log"
+ $logStart=(Get-Date).ToString("u") + " Starting server/admin setup." + [Environment]::NewLine
+ [IO.File]::AppendAllText($script:SetupLogPath,$logStart,(New-Object Text.UTF8Encoding($false)))
+} catch {
+ Write-Warning ("Could not initialize GameNet setup log: " + $_.Exception.Message)
+}
+function Write-SetupLog([string]$Message) {
+ if(-not [string]::IsNullOrWhiteSpace($script:SetupLogPath)) {
+  try {
+   $entry=(Get-Date).ToString("u") + " " + $Message + [Environment]::NewLine
+   [IO.File]::AppendAllText($script:SetupLogPath,$entry,(New-Object Text.UTF8Encoding($false)))
+  } catch {}
+ }
+}
 function Assert-Admin {
  $p=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
  if(-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw "Setup must run as Administrator."}
@@ -110,6 +128,7 @@ function Install-Database([string]$InstallerPath) {
  }
 }
 Assert-Admin
+Write-SetupLog ("InstallRoot={0}; PublishRoot={1}; LAN IP={2}" -f $InstallRoot,$PublishRoot,$LanIpAddress)
 $ip=$null
 if(-not[Net.IPAddress]::TryParse($LanIpAddress,[ref]$ip) -or $ip.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork){throw "Server address must be a valid private IPv4 address."}
 $b=$ip.GetAddressBytes()
@@ -121,8 +140,35 @@ if (Test-Path -LiteralPath $PostgreSqlInstallerPath) { Remove-Item -LiteralPath 
 if (Test-Path -LiteralPath $PostgreSqlSha256Path) { Remove-Item -LiteralPath $PostgreSqlSha256Path -Force }
 $installer=Join-Path $PSScriptRoot "install.ps1";$tls=Join-Path $PSScriptRoot "setup-lan-certificate.ps1"
 if(-not(Test-Path -LiteralPath $installer)-or-not(Test-Path -LiteralPath $tls)){throw "An internal setup script is missing."}
-& $installer -Role Server -PublishDirectory (Join-Path $PublishRoot "Server") -InstallRoot $InstallRoot
-& $installer -Role Admin -PublishDirectory (Join-Path $PublishRoot "Admin") -InstallRoot $InstallRoot
+$serverExe=Join-Path $InstallRoot "Server\GameNet.Accounts.Server.exe"
+$adminExe=Join-Path $InstallRoot "Admin\GameNet.Accounts.Admin.exe"
+Write-SetupLog ("Installing Server from {0} to {1}" -f (Join-Path $PublishRoot "Server"),$serverExe)
+try {
+ & $installer -Role Server -PublishDirectory (Join-Path $PublishRoot "Server") -InstallRoot $InstallRoot
+} catch {
+ Write-SetupLog ("Server installation failed: " + $_.Exception.ToString())
+ throw
+}
+if(-not(Test-Path -LiteralPath $serverExe -PathType Leaf)){Write-SetupLog ("Missing installed Server executable: " + $serverExe);throw "Server install returned, but the executable is missing: $serverExe"}
+$serverService=Get-Service -Name "GameNetAccountsServer" -ErrorAction SilentlyContinue
+if($null -eq $serverService -or $serverService.Status -ne "Running"){Write-SetupLog "GameNetAccountsServer is not Running after Server install.";throw "The GameNet Accounts Server service is not running."}
+Write-SetupLog ("Server installed and running: " + $serverExe)
+
+Write-SetupLog ("Installing Admin from {0} to {1}" -f (Join-Path $PublishRoot "Admin"),$adminExe)
+try {
+ & $installer -Role Admin -PublishDirectory (Join-Path $PublishRoot "Admin") -InstallRoot $InstallRoot
+} catch {
+ Write-SetupLog ("Admin installation failed: " + $_.Exception.ToString())
+ throw
+}
+if(-not(Test-Path -LiteralPath $adminExe -PathType Leaf)){Write-SetupLog ("Missing installed Admin executable: " + $adminExe);throw "Admin install returned, but the executable is missing: $adminExe"}
+$desktopFolder=[Environment]::GetFolderPath([Environment+SpecialFolder]::CommonDesktopDirectory)
+if([string]::IsNullOrWhiteSpace($desktopFolder)){$desktopFolder=[Environment]::GetFolderPath([Environment+SpecialFolder]::Desktop)}
+if(-not[string]::IsNullOrWhiteSpace($desktopFolder)){
+ $managerShortcut=Join-Path $desktopFolder "GameNet Manager.lnk"
+ if(-not(Test-Path -LiteralPath $managerShortcut -PathType Leaf)){Write-SetupLog ("Missing Manager shortcut: " + $managerShortcut);throw "Admin executable is installed, but the desktop shortcut is missing: $managerShortcut"}
+}
+Write-SetupLog ("Admin installed and shortcut verified: " + $adminExe)
 & $tls -LanIpAddress $LanIpAddress
 $certPath=Join-Path $env:ProgramData "GameNet\Certificates\GameNetServer.cer"
 if(-not(Test-Path -LiteralPath $certPath -PathType Leaf)){throw "TLS server certificate was not created."}
@@ -137,5 +183,11 @@ if(-not[string]::IsNullOrWhiteSpace($desktop)){[IO.File]::WriteAllText((Join-Pat
 $ready=$false
 for($i=0;$i -lt 30;$i++){try{$r=Invoke-RestMethod -Uri "http://127.0.0.1:5080/health/ready" -TimeoutSec 5;if($r.Status -eq "ready"){$ready=$true;break}}catch{};Start-Sleep -Seconds 2}
 if(-not $ready){throw "Server installed, but database readiness check failed."}
-if(Test-Path -LiteralPath $PublishRoot){Remove-Item -LiteralPath $PublishRoot -Recurse -Force}
+if(Test-Path -LiteralPath $PublishRoot){
+ Remove-Item -LiteralPath $PublishRoot -Recurse -Force
+ if(Test-Path -LiteralPath $PublishRoot){Write-SetupLog ("Publish staging folder remains after cleanup: " + $PublishRoot);throw "Temporary payload folder could not be removed: $PublishRoot"}
+}
+if(-not(Test-Path -LiteralPath $serverExe -PathType Leaf)){Write-SetupLog ("Final verification failed; Server executable missing: " + $serverExe);throw "Final verification failed: Server executable is missing."}
+if(-not(Test-Path -LiteralPath $adminExe -PathType Leaf)){Write-SetupLog ("Final verification failed; Admin executable missing: " + $adminExe);throw "Final verification failed: Admin executable is missing."}
+Write-SetupLog "Server/Admin installation and final file checks completed successfully."
 Write-Host "GameNet Server and Admin are installed. Client connection details are on the desktop." -ForegroundColor Green
