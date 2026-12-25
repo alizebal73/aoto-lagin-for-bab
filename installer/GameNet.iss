@@ -50,6 +50,9 @@ Source: "{#SourceRoot}\scripts\install.ps1"; DestDir: "{app}\_setup"; Flags: ign
 Source: "{#SourceRoot}\scripts\uninstall.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "{#SourceRoot}\scripts\setup-server.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsServerRole
 Source: "{#SourceRoot}\scripts\setup-client.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsClientRole
+Source: "{#SourceRoot}\scripts\new-gamenet-kiosk-user.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsClientRole
+Source: "{#SourceRoot}\scripts\new-assigned-access-config.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsClientRole
+Source: "{#SourceRoot}\scripts\set-gamenet-assigned-access.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsClientRole
 Source: "{#SourceRoot}\scripts\setup-lan-certificate.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsServerRole
 Source: "{#PostgreSqlInstallerPath}"; DestDir: "{app}\_setup"; DestName: "postgresql-17.12-4-windows-x64.exe"; Flags: ignoreversion; Check: IsServerRole
 Source: "{#PostgreSqlChecksumPath}"; DestDir: "{app}\_setup"; DestName: "postgresql-17.12-4-windows-x64.exe.sha256"; Flags: ignoreversion; Check: IsServerRole

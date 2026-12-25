@@ -12,6 +12,11 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 }
 
 $roles = if ($Role -eq "All") { @("Server", "Admin", "Client") } else { @($Role) }
+$kioskBackupPath = Join-Path $env:ProgramData "GameNet\Kiosk\assigned-access-backup.json"
+$kioskActiveMarker = Join-Path $env:ProgramData "GameNet\Kiosk\assigned-access-active.flag"
+if (($roles -contains "Client") -and ((Test-Path -LiteralPath $kioskBackupPath -PathType Leaf) -or (Test-Path -LiteralPath $kioskActiveMarker -PathType Leaf))) {
+    throw "Assigned Access may still be active on this PC. Run set-gamenet-assigned-access.ps1 -Action Rollback first; no application components were removed."
+}
 $shortcutDirectory = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\GameNet"
 $desktopShortcutDirectory = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonDesktopDirectory)
 if ([string]::IsNullOrWhiteSpace($desktopShortcutDirectory)) {

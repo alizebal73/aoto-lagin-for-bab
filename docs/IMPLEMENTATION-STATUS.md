@@ -102,3 +102,6 @@
 - [x] پاسخ credential با no-store و محدودیت نرخ
 - [x] مسیر درخواست امضاشده در کلاینت
 - [x] تا زمان LoginFlowReady تحویل واقعی رمز مسدود است؛ Steam/Epic/Zula هنوز به adapter نسخه‌محور و تأیید UI نیاز دارند
+
+
+- [x] جلوگیری از حذف Client تا زمان بازگردانی سیاست Kiosk؛ در صورت باقی‌ماندن backup/active marker، Uninstaller قبل از هر تغییری متوقف می‌شود.
