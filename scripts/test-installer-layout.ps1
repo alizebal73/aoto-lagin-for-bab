@@ -73,6 +73,17 @@ function Get-ShortcutTarget {
     }
 }
 
+function Assert-ShortcutTargetsFile {
+    param([string]$ShortcutPath,[string]$ExpectedFile,[string]$Message)
+    $actualTarget = Get-ShortcutTarget $ShortcutPath
+    if (-not (Test-Path -LiteralPath $actualTarget -PathType Leaf)) {
+        throw ($Message + " Shortcut target does not exist: " + $actualTarget)
+    }
+    $actualHash = (Get-FileHash -LiteralPath $actualTarget -Algorithm SHA256).Hash
+    $expectedHash = (Get-FileHash -LiteralPath $ExpectedFile -Algorithm SHA256).Hash
+    Assert-True ($actualHash -eq $expectedHash) $Message
+}
+
 function New-TestExecutable {
     param([string]$Path,[string]$Content)
     $parent = Split-Path -Parent $Path
@@ -101,10 +112,10 @@ try {
     Assert-True ([IO.File]::ReadAllText($adminExe) -eq "Admin-v1") "Admin executable content changed during copy."
     Assert-True (Test-Path -LiteralPath (Join-Path $adminInstallRoot "Admin\Dependencies\helper.dat") -PathType Leaf) "Nested Admin files were not copied."
     Assert-True (Test-Path -LiteralPath $managerStartMenu -PathType Leaf) "Admin Start Menu shortcut is missing."
-    Assert-True ((Get-ShortcutTarget $managerStartMenu) -eq $adminExe) "Admin Start Menu shortcut target is wrong."
+    Assert-ShortcutTargetsFile $managerStartMenu $adminExe "Admin Start Menu shortcut target is wrong."
     if ($managerDesktop) {
         Assert-True (Test-Path -LiteralPath $managerDesktop -PathType Leaf) "Admin desktop shortcut is missing."
-        Assert-True ((Get-ShortcutTarget $managerDesktop) -eq $adminExe) "Admin desktop shortcut target is wrong."
+        Assert-ShortcutTargetsFile $managerDesktop $adminExe "Admin desktop shortcut target is wrong."
     }
     Assert-True (-not (Test-Path -LiteralPath "$adminInstallRoot\Admin.__new")) "Admin staging folder was not removed."
     Assert-True ($global:GameNetTestFirewallRules.ContainsKey($adminRule)) "Admin outbound firewall rule was not registered."
@@ -126,9 +137,9 @@ try {
 
     Assert-True $rollbackFailedAsExpected "The injected upgrade failure did not reach the expected stage."
     Assert-True ([IO.File]::ReadAllText($adminExe) -eq "Admin-v1") "Failed upgrade did not restore the previous Admin executable."
-    Assert-True ((Get-ShortcutTarget $managerStartMenu) -eq $adminExe) "Failed upgrade did not restore the previous Start Menu shortcut."
+    Assert-ShortcutTargetsFile $managerStartMenu $adminExe "Failed upgrade did not restore the previous Start Menu shortcut."
     if ($managerDesktop) {
-        Assert-True ((Get-ShortcutTarget $managerDesktop) -eq $adminExe) "Failed upgrade did not restore the previous desktop shortcut."
+        Assert-ShortcutTargetsFile $managerDesktop $adminExe "Failed upgrade did not restore the previous desktop shortcut."
     }
     Assert-True (-not (Test-Path -LiteralPath "$adminInstallRoot\Admin.__previous")) "Previous-version backup remains after successful rollback."
     Write-Host "Admin upgrade rollback checks passed." -ForegroundColor Green
@@ -152,10 +163,10 @@ try {
     Assert-True ($configData.Server.BaseUrl -eq "https://192.168.0.9:5081") "Client BaseUrl was not preserved."
     Assert-True ($configData.Server.CertificateSha256 -eq ("A" * 64)) "Client certificate pin was not preserved."
     Assert-True (Test-Path -LiteralPath $launcherStartMenu -PathType Leaf) "Client Start Menu shortcut is missing."
-    Assert-True ((Get-ShortcutTarget $launcherStartMenu) -eq $clientExe) "Client Start Menu shortcut target is wrong."
+    Assert-ShortcutTargetsFile $launcherStartMenu $clientExe "Client Start Menu shortcut target is wrong."
     if ($launcherDesktop) {
         Assert-True (Test-Path -LiteralPath $launcherDesktop -PathType Leaf) "Client desktop shortcut is missing."
-        Assert-True ((Get-ShortcutTarget $launcherDesktop) -eq $clientExe) "Client desktop shortcut target is wrong."
+        Assert-ShortcutTargetsFile $launcherDesktop $clientExe "Client desktop shortcut target is wrong."
     }
     Assert-True ($global:GameNetTestFirewallRules.ContainsKey($clientRule)) "Client outbound firewall rule was not registered."
     Write-Host "Client install, connection settings and shortcut checks passed." -ForegroundColor Green

@@ -267,11 +267,16 @@ if(-not[Net.IPAddress]::TryParse($LanIpAddress,[ref]$ip) -or $ip.AddressFamily -
 $b=$ip.GetAddressBytes()
 $private=($b[0] -eq 10)-or($b[0] -eq 172 -and $b[1] -ge 16 -and $b[1] -le 31)-or($b[0] -eq 192 -and $b[1] -eq 168)
 if(-not $private){throw "Server address must be a private LAN address (10/8, 172.16/12 or 192.168/16). Link-local addresses are not supported."}
-foreach($relative in @("Server\GameNet.Accounts.Server.exe","Admin\GameNet.Accounts.Admin.exe","LauncherInspector\GameNet.Accounts.LauncherInspector.exe")){
+foreach($relative in @("Server\GameNet.Accounts.Server.exe","Admin\GameNet.Accounts.Admin.exe")){
  $required=Join-Path $PublishRoot $relative
  if(-not(Test-Path -LiteralPath $required -PathType Leaf)){throw "A required Server/Admin publish file is missing: $relative"}
  if((Get-Item -LiteralPath $required).Length -le 0){throw "A required Server/Admin publish file is empty: $relative"}
 }
+# Inno Setup extracts LauncherInspector directly to {app}\LauncherInspector,
+# not inside {app}\payload. Validate the actual extraction destination.
+$inspectorExe=Join-Path $InstallRoot "LauncherInspector\GameNet.Accounts.LauncherInspector.exe"
+if(-not(Test-Path -LiteralPath $inspectorExe -PathType Leaf)){throw "Launcher Inspector is missing from its packaged destination: $inspectorExe"}
+if((Get-Item -LiteralPath $inspectorExe).Length -le 0){throw "Launcher Inspector executable is empty: $inspectorExe"}
 Install-Database $PostgreSqlInstallerPath
 if (Test-Path -LiteralPath $PostgreSqlInstallerPath) { Remove-Item -LiteralPath $PostgreSqlInstallerPath -Force }
 if (Test-Path -LiteralPath $PostgreSqlSha256Path) { Remove-Item -LiteralPath $PostgreSqlSha256Path -Force }
