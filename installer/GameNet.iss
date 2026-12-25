@@ -54,6 +54,7 @@ Source: "{#SourceRoot}\scripts\new-gamenet-kiosk-user.ps1"; DestDir: "{app}\_set
 Source: "{#SourceRoot}\scripts\new-assigned-access-config.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsClientRole
 Source: "{#SourceRoot}\scripts\set-gamenet-assigned-access.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsClientRole
 Source: "{#SourceRoot}\scripts\setup-lan-certificate.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsServerRole
+Source: "{#SourceRoot}\scripts\stop-existing-service.ps1"; Flags: dontcopy
 Source: "{#PostgreSqlInstallerPath}"; DestDir: "{app}\_setup"; DestName: "postgresql-17.12-4-windows-x64.exe"; Flags: ignoreversion; Check: IsServerRole
 Source: "{#PostgreSqlChecksumPath}"; DestDir: "{app}\_setup"; DestName: "postgresql-17.12-4-windows-x64.exe.sha256"; Flags: ignoreversion; Check: IsServerRole
 [Icons]
@@ -102,18 +103,30 @@ begin
  end;
 end;
 function PrepareToInstall(var NeedsRestart:Boolean):String;
-var Code:Integer;Args:String;
+var
+  Code:Integer;
+  Args:String;
+  ScriptPath:String;
 begin
- Result:='';
- if IsServerRole then
- begin
-  Args:='-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command '+
-   '"$s=Get-Service -Name ''GameNetAccountsServer'' -ErrorAction SilentlyContinue; if($null -ne $s){Stop-Service -Name ''GameNetAccountsServer'' -Force; $s=Get-Service -Name ''GameNetAccountsServer''; $s.WaitForStatus(''Stopped'',[TimeSpan]::FromSeconds(30))}"';
-  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),Args,'',SW_HIDE,ewWaitUntilTerminated,Code) then
-   Result:='نتوانستم سرویس قبلی GameNet را برای ارتقا متوقف کنم.'
-  else if Code<>0 then
-   Result:='سرویس قبلی GameNet متوقف نشد؛ برای جلوگیری از خرابی نصب ادامه پیدا نمی‌کند.';
- end;
+  Result:='';
+  if IsServerRole then
+  begin
+    ExtractTemporaryFile('stop-existing-service.ps1');
+    ScriptPath:=ExpandConstant('{tmp}\stop-existing-service.ps1');
+    Args:=
+      '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass '+
+      '-File "'+ScriptPath+'" -ServiceName "GameNetAccountsServer" -TimeoutSeconds 60';
+    if not Exec(
+      ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      Args,
+      ExpandConstant('{tmp}'),
+      SW_HIDE,
+      ewWaitUntilTerminated,
+      Code) then
+      Result:='اجرای بررسی سرویس قبلی GameNet ممکن نشد.'
+    else if Code<>0 then
+      Result:='سرویس قبلی GameNet متوقف نشد؛ برای جلوگیری از خرابی نصب ادامه پیدا نمی‌کند. کد خطا: '+IntToStr(Code);
+  end;
 end;
 procedure RunPowerShell(const Arguments, OperationName: String);
 var
