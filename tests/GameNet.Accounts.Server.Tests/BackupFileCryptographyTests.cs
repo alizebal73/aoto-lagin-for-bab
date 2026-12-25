@@ -24,6 +24,16 @@ public sealed class BackupFileCryptographyTests
     }
 
     [Fact]
+    public void Unprotect_RejectsEnvelopeWithMissingEncodedFields()
+    {
+        var malformed = Encoding.UTF8.GetBytes(
+            """{"formatVersion":1,"createdAtUtc":"2026-12-25T00:00:00Z"}""");
+
+        Assert.Throws<InvalidDataException>(() =>
+            BackupFileCryptography.Unprotect<TestPayload>(malformed, StrongPassword));
+    }
+
+    [Fact]
     public void Unprotect_RejectsWrongPassword()
     {
         var backup = BackupFileCryptography.Protect(

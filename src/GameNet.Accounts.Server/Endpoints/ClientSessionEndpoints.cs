@@ -2,6 +2,7 @@ using System.Net;
 using GameNet.Accounts.Contracts;
 using GameNet.Accounts.Server.Data;
 using GameNet.Accounts.Server.Services;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace GameNet.Accounts.Server.Endpoints;
@@ -13,8 +14,10 @@ public static class ClientSessionEndpoints
     public static IEndpointRouteBuilder MapClientSessionEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/client/me/sessions");
-        group.MapPost("/", StartAsync);
-        group.MapPost("/heartbeat", HeartbeatAsync);
+        group.MapPost("/", StartAsync)
+            .WithMetadata(new RequestSizeLimitAttribute(64 * 1024));
+        group.MapPost("/heartbeat", HeartbeatAsync)
+            .WithMetadata(new RequestSizeLimitAttribute(64 * 1024));
         group.MapDelete("/{sessionId:guid}", EndAsync);
         return endpoints;
     }

@@ -78,6 +78,12 @@ public static class BackupEndpoints
         {
             return Results.BadRequest(new ApiError("backup_password_invalid", exception.Message));
         }
+        catch (InvalidDataException exception)
+        {
+            return Results.Json(
+                new ApiError("backup_too_large", exception.Message),
+                statusCode: StatusCodes.Status413PayloadTooLarge);
+        }
 
         db.AuditEvents.Add(new AuditEvent
         {

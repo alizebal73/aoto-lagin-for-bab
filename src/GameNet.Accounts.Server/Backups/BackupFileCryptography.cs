@@ -15,6 +15,7 @@ public static class BackupFileCryptography
     private const int MemoryKiB = 65_536;
     private const int Iterations = 3;
     private const int Parallelism = 4;
+    private const int MaximumBackupFileBytes = 50 * 1024 * 1024;
     private static readonly byte[] AssociatedData = Encoding.UTF8.GetBytes("GameNet.Accounts.Backup.v1");
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -42,7 +43,14 @@ public static class BackupFileCryptography
                 Convert.ToBase64String(ciphertext),
                 Convert.ToBase64String(tag));
 
-            return JsonSerializer.SerializeToUtf8Bytes(envelope, JsonOptions);
+            var encodedEnvelope = JsonSerializer.SerializeToUtf8Bytes(envelope, JsonOptions);
+            if (encodedEnvelope.Length > MaximumBackupFileBytes)
+            {
+                CryptographicOperations.ZeroMemory(encodedEnvelope);
+                throw new InvalidDataException("Backup file exceeds the maximum supported size of 50 MiB.");
+            }
+
+            return encodedEnvelope;
         }
         finally
         {
@@ -70,6 +78,16 @@ public static class BackupFileCryptography
         if (envelope.FormatVersion != FormatVersion)
         {
             throw new InvalidDataException("Backup format version is not supported.");
+        }
+
+        // Validate every encoded field before Base64 decoding. A malformed envelope
+        // must be reported as invalid data, not leak ArgumentNullException as HTTP 500.
+        if (string.IsNullOrEmpty(envelope.Salt) || envelope.Salt.Length != 24
+            || string.IsNullOrEmpty(envelope.Nonce) || envelope.Nonce.Length != 16
+            || string.IsNullOrEmpty(envelope.Ciphertext) || envelope.Ciphertext.Length % 4 != 0
+            || string.IsNullOrEmpty(envelope.Tag) || envelope.Tag.Length != 24)
+        {
+            throw new InvalidDataException("Backup envelope contains missing or invalid encoded fields.");
         }
 
         byte[] salt;
