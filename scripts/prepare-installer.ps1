@@ -51,15 +51,13 @@ $pgName="postgresql-17.12-4-windows-x64.exe"
 $pgPath=Join-Path $deps $pgName
 $pgUrl="https://get.enterprisedb.com/postgresql/"+$pgName
 if(-not(Test-Path -LiteralPath $pgPath -PathType Leaf)){Get-VerifiedDownload $pgUrl $pgPath}
-$pgChecksumDownload=Join-Path $deps ($pgName+".official-checksum.txt")
-Get-VerifiedDownload ($pgUrl+".sha256") $pgChecksumDownload 60 1
-$sumText=Get-Content -LiteralPath $pgChecksumDownload -Raw
-$m=[regex]::Match([string]$sumText,"(?i)\b[0-9a-f]{64}\b")
-if(-not $m.Success){throw "Could not read the official PostgreSQL checksum."}
-$actual=(Get-FileHash -LiteralPath $pgPath -Algorithm SHA256).Hash
-if($actual -ne $m.Value){throw "PostgreSQL installer checksum does not match the official checksum."}
+# SHA-256 is pinned to the PostgreSQL 17.12-4 x64 installer manifest.
+# Authenticode is independently verified below against EnterpriseDB.
+$expectedPgHash="26F260324A9E78330F8D7B2D5CAC2E2AAB32C6662CF38A9F11BB78F1E20315E2"
+$actual=(Get-FileHash -LiteralPath $pgPath -Algorithm SHA256).Hash.ToUpperInvariant()
+if($actual -ne $expectedPgHash){throw "PostgreSQL 17.12-4 installer SHA-256 does not match the pinned official manifest."}
 $pgChecksumPath=$pgPath+".sha256"
-[IO.File]::WriteAllText($pgChecksumPath,$m.Value.ToUpperInvariant() + [Environment]::NewLine,(New-Object Text.UTF8Encoding($false)))
+[IO.File]::WriteAllText($pgChecksumPath,$expectedPgHash + [Environment]::NewLine,(New-Object Text.UTF8Encoding($false)))
 $sig=Get-AuthenticodeSignature -FilePath $pgPath
 if($sig.Status -ne [Management.Automation.SignatureStatus]::Valid-or $sig.SignerCertificate.Subject -notmatch "EnterpriseDB"){throw "PostgreSQL installer signature is invalid."}
 $pf86=[Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
