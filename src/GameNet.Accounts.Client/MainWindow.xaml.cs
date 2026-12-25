@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private readonly LauncherProcessService _launcherProcessService = new();
     private readonly DispatcherTimer _heartbeatTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private bool _heartbeatInProgress;
+    private bool _initializationInProgress;
     private bool _allowWindowClose;
     private bool _closingInProgress;
     private readonly Dictionary<string, GameNet.Accounts.Contracts.ClientServiceItem> _assignedServices =
@@ -24,7 +25,18 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _heartbeatTimer.Tick += HeartbeatTimer_Tick;
-        Loaded += async (_, _) => await InitializeClientAsync();
+        Loaded += async (_, _) =>
+        {
+            _initializationInProgress = true;
+            try
+            {
+                await InitializeClientAsync();
+            }
+            finally
+            {
+                _initializationInProgress = false;
+            }
+        };
         Closing += MainWindow_Closing;
         Closed += (_, _) =>
         {
@@ -49,7 +61,7 @@ public partial class MainWindow : Window
         {
             // Do not dispose the identity or HttpClient while an in-flight heartbeat
             // may still be signing or sending a request with them.
-            while (_heartbeatInProgress)
+            while (_heartbeatInProgress || _initializationInProgress)
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(25));
             }
@@ -58,7 +70,7 @@ public partial class MainWindow : Window
             {
                 IsEnabled = true;
                 _closingInProgress = false;
-                _heartbeatTimer.Start();
+                SetDisconnected("کلاینت برای جلوگیری از اجرای مجدد لانچر قفل شده است؛ فرایند باقی‌مانده را دستی ببند و سپس خارج شو.");
                 MessageBox.Show(
                     "ویندوز اجازه توقف کامل یکی از لانچرها یا بازی‌های تحت مدیریت را نداد. کلاینت باز می‌ماند تا فرایند را دستی ببندی؛ سپس دوباره خارج شو.",
                     "بستن امن کلاینت ممکن نشد",
@@ -74,7 +86,7 @@ public partial class MainWindow : Window
         {
             IsEnabled = true;
             _closingInProgress = false;
-            _heartbeatTimer.Start();
+            SetDisconnected("کلاینت برای جلوگیری از اجرای مجدد لانچر قفل شده است؛ فرایندها را بررسی کن و دوباره خارج شو.");
             MessageBox.Show(
                 "توقف امن فرایندهای تحت مدیریت تأیید نشد. کلاینت باز می‌ماند؛ بازی‌ها را بررسی کن و دوباره خارج شو.",
                 "بستن امن کلاینت ناموفق بود",
@@ -131,6 +143,8 @@ public partial class MainWindow : Window
             _heartbeatTimer.Start();
             return;
         }
+
+        if (_closingInProgress) return;
 
         _identity?.Dispose();
         _identity = null;
@@ -262,6 +276,7 @@ public partial class MainWindow : Window
         StationText.Text = $"کامپیوتر ثبت‌شده: {_identity.StationCode}";
         ServerStatusText.Text = "در حال دریافت سرویس‌های مجاز این کامپیوتر...";
         var result = await _apiClient.GetMyServicesAsync(_identity);
+        if (_closingInProgress) return;
 
         // If the manager revoked an assignment or disabled its account/profile,
         // stop only the launcher processes that this GameNet client started.
@@ -272,7 +287,7 @@ public partial class MainWindow : Window
         FooterText.Text = result.Services.Count == 0
             ? "برای این کامپیوتر هنوز هیچ سرویس یا اکانتی تخصیص داده نشده است."
             : $"{result.Services.Count} سرویس برای این کامپیوتر مجاز شده است.";
-        _heartbeatTimer.Start();
+        if (!_closingInProgress) _heartbeatTimer.Start();
     }
 
     private async Task ApplyAssignedServicesAsync(
