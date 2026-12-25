@@ -257,8 +257,6 @@ public partial class MainWindow : Window
         // stop only the launcher processes that this GameNet client started.
         await ApplyAssignedServicesAsync(result.Services);
 
-
-
         ServerStatusDot.Fill = new SolidColorBrush(Color.FromRgb(57, 190, 130));
         ServerStatusText.Text = "ارتباط امن با سرور مدیر برقرار است";
         FooterText.Text = result.Services.Count == 0
@@ -319,6 +317,8 @@ public partial class MainWindow : Window
 
     private async void Launcher_Click(object sender, RoutedEventArgs e)
     {
+        if (_closingInProgress) return;
+
         var serviceId = sender switch
         {
             FrameworkElement { Name: "SteamButton" } => "steam",
@@ -357,6 +357,7 @@ public partial class MainWindow : Window
                 return;
             }
 
+            if (_closingInProgress) return;
             await _launcherProcessService.StartAsync(service, _apiClient, _identity);
         }
         catch (ClientApiException exception) when (exception.Code == "device_reenrollment_required")

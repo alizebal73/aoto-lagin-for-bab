@@ -8,6 +8,7 @@ namespace GameNet.Accounts.Client;
 
 public sealed class LauncherProcessService : IDisposable
 {
+    private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     private readonly ConcurrentDictionary<string, WindowsProcessTree> _runningTrees =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _serviceLocks =
@@ -23,6 +24,23 @@ public sealed class LauncherProcessService : IDisposable
         ClientApiClient apiClient,
         ClientDeviceIdentity identity,
         CancellationToken cancellationToken = default)
+    {
+        await _lifecycleLock.WaitAsync(cancellationToken);
+        try
+        {
+            await StartCoreAsync(service, apiClient, identity, cancellationToken);
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
+    }
+
+    private async Task StartCoreAsync(
+        ClientServiceItem service,
+        ClientApiClient apiClient,
+        ClientDeviceIdentity identity,
+        CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(service);
@@ -111,13 +129,13 @@ public sealed class LauncherProcessService : IDisposable
             }
 
             // Reserve the server-side account/session slot before starting the process.
-            // If Process.Start fails, release the lease immediately.
+            // If managed process-tree creation fails, release the lease immediately.
             var sessionId = Guid.NewGuid();
-            await apiClient.StartSessionAsync(identity, service.ServiceId, sessionId, cancellationToken);
-
             WindowsProcessTree? startedTree = null;
             try
             {
+                await apiClient.StartSessionAsync(identity, service.ServiceId, sessionId, cancellationToken);
+                ObjectDisposedException.ThrowIf(_disposed, this);
                 startedTree = WindowsProcessTree.Start(executablePath);
                 _runningTrees[service.ServiceId] = startedTree;
                 _runningSessionIds[service.ServiceId] = sessionId;
@@ -329,20 +347,28 @@ public sealed class LauncherProcessService : IDisposable
 
     public async Task<bool> StopAllAsync(CancellationToken cancellationToken = default)
     {
-        if (_disposed) return true;
-
-        var allStopped = true;
-        var serviceIds = _runningTrees.Keys
-            .Union(_runningSessionIds.Keys, StringComparer.OrdinalIgnoreCase)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        foreach (var serviceId in serviceIds)
+        await _lifecycleLock.WaitAsync(cancellationToken);
+        try
         {
-            if (!await StopAsync(serviceId, cancellationToken)) allStopped = false;
-        }
+            if (_disposed) return true;
 
-        return allStopped;
+            var allStopped = true;
+            var serviceIds = _runningTrees.Keys
+                .Union(_runningSessionIds.Keys, StringComparer.OrdinalIgnoreCase)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            foreach (var serviceId in serviceIds)
+            {
+                if (!await StopAsync(serviceId, cancellationToken)) allStopped = false;
+            }
+
+            return allStopped;
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
     }
 
     public void Dispose()
