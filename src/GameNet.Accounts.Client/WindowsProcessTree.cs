@@ -10,8 +10,8 @@ internal sealed class WindowsProcessTree : IDisposable
 {
     private const uint CreateSuspended = 0x00000004;
     private const uint CreateUnicodeEnvironment = 0x00000400;
-    private const uint JobObjectBasicAccountingInformation = 1;
-    private const uint JobObjectExtendedLimitInformation = 9;
+    private const uint JobObjectBasicAccountingInfoClass = 1;
+    private const uint JobObjectExtendedLimitInfoClass = 9;
     private const uint JobObjectLimitKillOnJobClose = 0x00002000;
     private const uint Infinite = 0xFFFFFFFF;
     private readonly object _sync = new();
@@ -39,7 +39,7 @@ internal sealed class WindowsProcessTree : IDisposable
                 {
                     if (!QueryInformationJobObject(
                         _jobHandle,
-                        JobObjectBasicAccountingInformation,
+                        JobObjectBasicAccountingInfoClass,
                         memory,
                         checked((uint)size),
                         out _))
@@ -150,7 +150,7 @@ internal sealed class WindowsProcessTree : IDisposable
         try
         {
             Marshal.StructureToPtr(info, memory, false);
-            if (!SetInformationJobObject(jobHandle, JobObjectExtendedLimitInformation, memory, (uint)size))
+            if (!SetInformationJobObject(jobHandle, JobObjectExtendedLimitInfoClass, memory, (uint)size))
                 throw new Win32Exception(Marshal.GetLastWin32Error(),
                     "Windows could not configure automatic process-tree termination.");
         }
