@@ -87,6 +87,15 @@ try {
         }
     }
 
+        $tlsRuleName = "GameNet Accounts LAN API 5081"
+        $tlsRules = Get-NetFirewallRule -DisplayName $tlsRuleName -ErrorAction SilentlyContinue
+        if ($null -ne $tlsRules) {
+            $tlsRules | Remove-NetFirewallRule -ErrorAction Stop
+            if (Get-NetFirewallRule -DisplayName $tlsRuleName -ErrorAction SilentlyContinue) {
+                throw "GameNet TLS firewall rule remains after Server removal."
+            }
+        }
+
     foreach ($item in $roles) {
         $directory = Join-Path $InstallRoot $item
         if (Test-Path -LiteralPath $directory) {

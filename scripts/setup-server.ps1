@@ -266,7 +266,7 @@ $ip=$null
 if(-not[Net.IPAddress]::TryParse($LanIpAddress,[ref]$ip) -or $ip.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork){throw "Server address must be a valid private IPv4 address."}
 $b=$ip.GetAddressBytes()
 $private=($b[0] -eq 10)-or($b[0] -eq 172 -and $b[1] -ge 16 -and $b[1] -le 31)-or($b[0] -eq 192 -and $b[1] -eq 168)
-if(-not $private){throw "Server address must be a private LAN address."}
+if(-not $private){throw "Server address must be a private LAN address (10/8, 172.16/12 or 192.168/16). Link-local addresses are not supported."}
 foreach($relative in @("Server\GameNet.Accounts.Server.exe","Admin\GameNet.Accounts.Admin.exe","LauncherInspector\GameNet.Accounts.LauncherInspector.exe")){
  $required=Join-Path $PublishRoot $relative
  if(-not(Test-Path -LiteralPath $required -PathType Leaf)){throw "A required Server/Admin publish file is missing: $relative"}
@@ -328,9 +328,21 @@ if(Test-Path -LiteralPath $PublishRoot){
 }
 if(-not(Test-Path -LiteralPath $serverExe -PathType Leaf)){Write-SetupLog ("Final verification failed; Server executable missing: " + $serverExe);throw "Final verification failed: Server executable is missing."}
 if(-not(Test-Path -LiteralPath $adminExe -PathType Leaf)){Write-SetupLog ("Final verification failed; Admin executable missing: " + $adminExe);throw "Final verification failed: Admin executable is missing."}
-Write-SetupLog "Server/Admin installation and final file checks completed successfully."
-Write-Host "GameNet Server and Admin are installed. Client connection details are on the desktop." -ForegroundColor Green
+$inspectorExe=Join-Path $InstallRoot "LauncherInspector\GameNet.Accounts.LauncherInspector.exe"
+if(-not(Test-Path -LiteralPath $inspectorExe -PathType Leaf)){Write-SetupLog ("Final verification failed; Launcher Inspector missing: " + $inspectorExe);throw "Final verification failed: Launcher Inspector is missing."}
+$managerStartMenu=Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\GameNet\Manager.lnk"
+if(-not(Test-Path -LiteralPath $managerStartMenu -PathType Leaf)){Write-SetupLog ("Final verification failed; Start Menu Manager shortcut missing: " + $managerStartMenu);throw "Final verification failed: Start Menu Manager shortcut is missing."}
+$serverConnectionFile=Join-Path $InstallRoot "ServerConnection.txt"
+if(-not(Test-Path -LiteralPath $serverConnectionFile -PathType Leaf)){Write-SetupLog "Server connection file missing.";throw "Final verification failed: ServerConnection.txt is missing."}
+if(-not[string]::IsNullOrWhiteSpace($desktop)){
+ $desktopConnectionFile=Join-Path $desktop "GameNet Client Connection.txt"
+ if(-not(Test-Path -LiteralPath $desktopConnectionFile -PathType Leaf)){Write-SetupLog ("Desktop connection file missing: " + $desktopConnectionFile);throw "Final verification failed: GameNet Client Connection.txt is missing."}
+}
+$serverService=Get-Service -Name "GameNetAccountsServer" -ErrorAction SilentlyContinue
+if($null -eq $serverService -or $serverService.Status -ne "Running"){Write-SetupLog "Final verification failed; server service is not Running.";throw "Final verification failed: GameNet Server service is not running."}
+if(Test-Path -LiteralPath $PublishRoot){Write-SetupLog ("Payload still exists after cleanup: " + $PublishRoot);throw "Final verification failed: temporary payload still exists."}
 Write-SetupLog "Server/Admin installation and final readiness checks completed successfully."
+Write-Host "GameNet Server and Admin are installed. Client connection details are on the desktop." -ForegroundColor Green
 
 } catch {
  Write-SetupLog ("FATAL SETUP ERROR: " + $_.Exception.ToString())

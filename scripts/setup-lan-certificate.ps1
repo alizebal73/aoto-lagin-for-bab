@@ -17,6 +17,13 @@ if (-not [System.Net.IPAddress]::TryParse($LanIpAddress, [ref]$parsedIp)) {
 if ($parsedIp.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) {
     throw "This setup script currently expects an IPv4 LAN address."
 }
+$ipBytes = $parsedIp.GetAddressBytes()
+$isPrivateLan = ($ipBytes[0] -eq 10) -or
+    ($ipBytes[0] -eq 172 -and $ipBytes[1] -ge 16 -and $ipBytes[1] -le 31) -or
+    ($ipBytes[0] -eq 192 -and $ipBytes[1] -eq 168)
+if (-not $isPrivateLan) {
+    throw "TLS server address must be a private LAN IPv4 address (10/8, 172.16/12 or 192.168/16)."
+}
 if ($HttpsPort -lt 1024 -or $HttpsPort -gt 65535) {
     throw "HttpsPort is outside the valid range."
 }

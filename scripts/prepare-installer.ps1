@@ -5,8 +5,10 @@ $publish=Join-Path $root "artifacts\publish"
 $deps=Join-Path $root "artifacts\dependencies"
 $out=Join-Path $root "artifacts\installer"
 New-Item -ItemType Directory -Path $deps,$out -Force|Out-Null
-foreach($relative in @("Server\GameNet.Accounts.Server.exe","Admin\GameNet.Accounts.Admin.exe","Client\GameNet.Accounts.Client.exe")){
- if(-not(Test-Path -LiteralPath (Join-Path $publish $relative) -PathType Leaf)){throw "Publish output missing: $relative"}
+foreach($relative in @("Server\GameNet.Accounts.Server.exe","Admin\GameNet.Accounts.Admin.exe","Client\GameNet.Accounts.Client.exe","LauncherInspector\GameNet.Accounts.LauncherInspector.exe")){
+ $publishedFile=Join-Path $publish $relative
+ if(-not(Test-Path -LiteralPath $publishedFile -PathType Leaf)){throw "Publish output missing: $relative"}
+ if((Get-Item -LiteralPath $publishedFile).Length -le 0){throw "Publish output is empty: $relative"}
 }
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
 function Get-VerifiedDownload([string]$Url,[string]$Destination,[int]$MaximumSeconds = 900,[int]$MinimumBytes = 1024) {
@@ -81,5 +83,6 @@ $compilerArgs=@("/DSourceRoot=$root","/DPublishRoot=$publish","/DPostgreSqlInsta
 if($LASTEXITCODE -ne 0){throw "Inno Setup compilation failed with exit code $LASTEXITCODE."}
 $setup=Join-Path $out "GameNet-Accounts-Setup.exe"
 if(-not(Test-Path -LiteralPath $setup -PathType Leaf)){throw "The single Setup.exe was not created."}
+if((Get-Item -LiteralPath $setup).Length -lt 100000000){throw "The single Setup.exe is unexpectedly small; bundled dependencies may be missing."}
 Get-FileHash -LiteralPath $setup -Algorithm SHA256|Format-List
 Get-Item -LiteralPath $setup|Select-Object FullName,Length
