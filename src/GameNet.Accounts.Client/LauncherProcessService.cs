@@ -417,8 +417,9 @@ public sealed class LauncherProcessService : IDisposable
             if (_runningTrees.TryRemove(pair.Key, out var tree)) tree.Dispose();
         }
 
-        foreach (var gate in _serviceLocks.Values) gate.Dispose();
-        _serviceLocks.Clear();
+        // Monitor tasks may still be in their short delay before observing that their
+        // process tree was removed. Keep these small semaphores alive until those tasks
+        // exit; disposing them here would race their next WaitAsync call.
     }
 
 }

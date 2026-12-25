@@ -65,7 +65,13 @@ public sealed class DeviceRequestAuthenticator(
         byte[]? bodyHash = null;
         try
         {
-            var hasBody = context.Request.ContentLength is > 0
+            // Session endpoints always carry JSON bodies. HTTP/2 requests may omit
+            // both Content-Length and Transfer-Encoding, so body presence must not be
+            // inferred from those headers on these routes.
+            var sessionBodyEndpoint = HttpMethods.IsPost(context.Request.Method)
+                && context.Request.Path.StartsWithSegments("/api/v1/client/me/sessions");
+            var hasBody = sessionBodyEndpoint
+                || context.Request.ContentLength is > 0
                 || context.Request.Headers.ContainsKey("Transfer-Encoding");
             if (hasBody)
             {

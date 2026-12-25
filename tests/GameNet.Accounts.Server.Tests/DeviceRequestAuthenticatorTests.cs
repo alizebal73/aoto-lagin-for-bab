@@ -88,6 +88,18 @@ public sealed class DeviceRequestAuthenticatorTests
             bodyTamperRequest.Request.ContentLength = tamperedBody.Length;
             var tamperedBodyResult = await authenticator.AuthenticateAsync(bodyTamperRequest, CancellationToken.None);
             Assert.Null(tamperedBodyResult);
+
+            // HTTP/2 requests can carry a body without Content-Length or Transfer-Encoding.
+            // A signature that omits the body hash must still be rejected on session routes.
+            var missingLengthRequest = CreateSignedRequest(
+                deviceId, deviceKey, HttpMethods.Post, "/api/v1/client/me/sessions/");
+            missingLengthRequest.Request.Protocol = "HTTP/2";
+            missingLengthRequest.Request.Body = new MemoryStream(requestBody, writable: false);
+            missingLengthRequest.Request.ContentLength = null;
+            var missingLengthResult = await authenticator.AuthenticateAsync(
+                missingLengthRequest, CancellationToken.None);
+            Assert.Null(missingLengthResult);
+
             CryptographicOperations.ZeroMemory(requestBody);
             CryptographicOperations.ZeroMemory(tamperedBody);
 
