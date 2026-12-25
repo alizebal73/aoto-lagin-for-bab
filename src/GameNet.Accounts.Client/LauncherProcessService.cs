@@ -83,10 +83,10 @@ public sealed class LauncherProcessService : IDisposable
 
             if (_runningTrees.TryGetValue(service.ServiceId, out var tracked))
             {
-                if (!tracked.RootProcess.HasExited)
+                if (tracked.ActiveProcessCount > 0)
                 {
                     throw new InvalidOperationException(
-                        $"{service.DisplayName} از قبل روی این کامپیوتر در حال اجرا است.");
+                        $"{service.DisplayName} از قبل روی این کامپیوتر یا در یکی از بازی‌های وابسته در حال اجرا است.");
                 }
 
                 if (_runningTrees.TryRemove(service.ServiceId, out var exitedTree))
@@ -119,24 +119,14 @@ public sealed class LauncherProcessService : IDisposable
             try
             {
                 startedTree = WindowsProcessTree.Start(executablePath);
-                startedTree.RootProcess.EnableRaisingEvents = true;
                 _runningTrees[service.ServiceId] = startedTree;
                 _runningSessionIds[service.ServiceId] = sessionId;
-
-                void HandleProcessExit()
-                {
-                    if (_runningTrees.TryGetValue(service.ServiceId, out var current)
-                        && ReferenceEquals(current, startedTree)
-                        && _runningTrees.TryRemove(service.ServiceId, out var removed))
-                    {
-                        removed.Dispose();
-                        _runningSessionIds.TryRemove(service.ServiceId, out _);
-                        _ = ReleaseRemoteSessionAsync(apiClient, identity, sessionId);
-                    }
-                }
-
-                startedTree.RootProcess.Exited += (_, _) => HandleProcessExit();
-                if (startedTree.RootProcess.HasExited) HandleProcessExit();
+                _ = MonitorProcessTreeAsync(
+                    service.ServiceId,
+                    startedTree,
+                    apiClient,
+                    identity,
+                    sessionId);
             }
             catch
             {
@@ -156,6 +146,54 @@ public sealed class LauncherProcessService : IDisposable
         finally
         {
             serviceLock.Release();
+        }
+    }
+
+    private async Task MonitorProcessTreeAsync(
+        string serviceId,
+        WindowsProcessTree tree,
+        ClientApiClient apiClient,
+        ClientDeviceIdentity identity,
+        Guid sessionId)
+    {
+        while (_runningTrees.TryGetValue(serviceId, out var current)
+            && ReferenceEquals(current, tree))
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(500));
+
+            if (!_runningTrees.TryGetValue(serviceId, out current)
+                || !ReferenceEquals(current, tree))
+            {
+                return;
+            }
+
+            int activeProcesses;
+            try
+            {
+                activeProcesses = tree.ActiveProcessCount;
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                // A failed query must not release the session; retry while the job remains tracked.
+                continue;
+            }
+
+            if (activeProcesses > 0) continue;
+
+            if (_runningTrees.TryGetValue(serviceId, out current)
+                && ReferenceEquals(current, tree)
+                && _runningTrees.TryRemove(serviceId, out var completedTree))
+            {
+                completedTree.Dispose();
+                _runningSessionIds.TryRemove(serviceId, out _);
+                await ReleaseRemoteSessionAsync(apiClient, identity, sessionId);
+            }
+
+            return;
         }
     }
 

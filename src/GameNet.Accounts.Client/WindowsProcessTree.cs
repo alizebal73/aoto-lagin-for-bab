@@ -10,9 +10,11 @@ internal sealed class WindowsProcessTree : IDisposable
 {
     private const uint CreateSuspended = 0x00000004;
     private const uint CreateUnicodeEnvironment = 0x00000400;
+    private const uint JobObjectBasicAccountingInformation = 1;
     private const uint JobObjectExtendedLimitInformation = 9;
     private const uint JobObjectLimitKillOnJobClose = 0x00002000;
     private const uint Infinite = 0xFFFFFFFF;
+    private readonly object _sync = new();
     private IntPtr _jobHandle;
 
     private WindowsProcessTree(Process rootProcess, IntPtr jobHandle)
@@ -22,6 +24,40 @@ internal sealed class WindowsProcessTree : IDisposable
     }
 
     public Process RootProcess { get; }
+
+    public int ActiveProcessCount
+    {
+        get
+        {
+            lock (_sync)
+            {
+                if (_jobHandle == IntPtr.Zero) return 0;
+
+                var size = Marshal.SizeOf<JobObjectBasicAccountingInformation>();
+                var memory = Marshal.AllocHGlobal(size);
+                try
+                {
+                    if (!QueryInformationJobObject(
+                        _jobHandle,
+                        JobObjectBasicAccountingInformation,
+                        memory,
+                        checked((uint)size),
+                        out _))
+                    {
+                        throw new Win32Exception(Marshal.GetLastWin32Error(),
+                            "Windows could not read the managed process count.");
+                    }
+
+                    var information = Marshal.PtrToStructure<JobObjectBasicAccountingInformation>(memory);
+                    return checked((int)information.ActiveProcesses);
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(memory);
+                }
+            }
+        }
+    }
 
     public static WindowsProcessTree Start(string executablePath, string? arguments = null)
     {
@@ -89,7 +125,13 @@ internal sealed class WindowsProcessTree : IDisposable
 
     public void Dispose()
     {
-        var handle = Interlocked.Exchange(ref _jobHandle, IntPtr.Zero);
+        IntPtr handle;
+        lock (_sync)
+        {
+            handle = _jobHandle;
+            _jobHandle = IntPtr.Zero;
+        }
+
         if (handle != IntPtr.Zero) _ = CloseHandle(handle);
         RootProcess.Dispose();
     }
@@ -150,6 +192,19 @@ internal sealed class WindowsProcessTree : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct JobObjectBasicAccountingInformation
+    {
+        public long TotalUserTime;
+        public long TotalKernelTime;
+        public long ThisPeriodTotalUserTime;
+        public long ThisPeriodTotalKernelTime;
+        public uint TotalPageFaultCount;
+        public uint TotalProcesses;
+        public uint ActiveProcesses;
+        public uint TotalTerminatedProcesses;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct JobObjectBasicLimitInformation
     {
         public long PerProcessUserTimeLimit;
@@ -187,6 +242,13 @@ internal sealed class WindowsProcessTree : IDisposable
 
     [DllImport("kernel32.dll", EntryPoint = "CreateJobObjectW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr CreateJobObjectW(IntPtr jobAttributes, string? name);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool QueryInformationJobObject(
+        IntPtr job,
+        uint informationClass,
+        IntPtr information,
+        uint informationLength,
+        out uint returnLength);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool SetInformationJobObject(IntPtr job, uint informationClass, IntPtr information, uint length);
     [DllImport("kernel32.dll", SetLastError = true)]

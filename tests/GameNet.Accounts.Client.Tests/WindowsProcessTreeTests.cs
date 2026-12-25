@@ -21,7 +21,7 @@ public sealed class WindowsProcessTreeTests
             $"$child=Start-Process -FilePath '{escapedPowerShellPath}' " +
             "-ArgumentList '-NoProfile -Command Start-Sleep -Seconds 30' -PassThru; " +
             $"[IO.File]::WriteAllText('{escapedMarkerPath}', [string]$child.Id); " +
-            "Start-Sleep -Seconds 30";
+            "Start-Sleep -Seconds 1";
         var arguments = $"-NoLogo -NoProfile -NonInteractive -Command \"{script}\"";
 
         WindowsProcessTree? tree = null;
@@ -36,7 +36,10 @@ public sealed class WindowsProcessTreeTests
 
             Assert.True(File.Exists(markerPath), "The managed child process did not start.");
             Assert.True(int.TryParse(File.ReadAllText(markerPath), out childProcessId));
-            Assert.True(IsRunning(childProcessId), "The child process exited before the job was closed.");
+            Assert.True(WaitForExit(rootProcessId, TimeSpan.FromSeconds(5)),
+                "The launcher root process did not exit naturally.");
+            Assert.True(IsRunning(childProcessId), "The child process should remain after the launcher exits.");
+            Assert.True(tree.ActiveProcessCount > 0, "The job should still report the child process as active.");
         }
         finally
         {
