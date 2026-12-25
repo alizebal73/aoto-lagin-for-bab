@@ -91,12 +91,17 @@ public static class ClientSessionEndpoints
         }
 
         var now = DateTimeOffset.UtcNow;
+        var accountWideLimit = await db.Assignments.AsNoTracking()
+            .Where(item => item.AccountId == account.Id && item.IsEnabled)
+            .Select(item => item.MaxConcurrentSessions)
+            .MinAsync(cancellationToken);
+
         var result = sessions.TryStart(
             request.SessionId,
             device.DeviceId,
             account.Id,
             assignment.ServiceId,
-            assignment.MaxConcurrentSessions,
+            accountWideLimit,
             now);
 
         if (!result.Started)
@@ -150,24 +155,25 @@ public static class ClientSessionEndpoints
         }
 
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        // Include all active device assignments for an account so its configured
+        // concurrency cap is enforced globally, while renewal remains device-bound.
         var allowedAssignments = await db.Assignments.AsNoTracking()
             .Join(
                 db.Accounts.AsNoTracking().Where(item => item.IsEnabled),
                 assignment => assignment.AccountId,
                 account => account.Id,
                 (assignment, account) => new { assignment, account })
-            .Where(item => item.assignment.DeviceId == device.DeviceId
-                && item.assignment.IsEnabled
+            .Where(item => item.assignment.IsEnabled
                 && item.assignment.ServiceId == item.account.ServiceId)
-            .Select(item => new { item.assignment.AccountId, item.assignment.ServiceId })
+            .Select(item => new ClientSessionAssignmentLimit(
+                item.assignment.DeviceId,
+                item.assignment.AccountId,
+                item.assignment.ServiceId,
+                item.assignment.MaxConcurrentSessions))
             .ToListAsync(cancellationToken);
 
-        var allowed = allowedAssignments
-            .Select(item => (item.AccountId, item.ServiceId))
-            .ToArray();
-
         var now = DateTimeOffset.UtcNow;
-        var renewed = sessions.RenewForDevice(device.DeviceId, request.SessionIds, allowed, now);
+        var renewed = sessions.RenewForDevice(device.DeviceId, request.SessionIds, allowedAssignments, now);
 
         return Results.Ok(new ClientSessionHeartbeatResponse(
             renewed.ToArray(),

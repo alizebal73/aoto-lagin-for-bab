@@ -74,7 +74,7 @@ public sealed class ClientSessionManager
     public IReadOnlySet<Guid> RenewForDevice(
         Guid deviceId,
         IReadOnlyCollection<Guid> requestedSessionIds,
-        IReadOnlyCollection<(Guid AccountId, string ServiceId)> allowedAssignments,
+        IReadOnlyCollection<ClientSessionAssignmentLimit> allowedAssignments,
         DateTimeOffset nowUtc)
     {
         if (deviceId == Guid.Empty || requestedSessionIds.Count == 0)
@@ -82,9 +82,29 @@ public sealed class ClientSessionManager
             return new HashSet<Guid>();
         }
 
-        var allowed = allowedAssignments
-            .Select(item => (item.AccountId, Service: item.ServiceId.Trim().ToLowerInvariant()))
+        var normalizedAssignments = allowedAssignments
+            .Where(item => item.MaxConcurrentSessions is >= 1 and <= MaximumAllowedConcurrentSessions)
+            .Select(item => new
+            {
+                item.DeviceId,
+                item.AccountId,
+                ServiceId = item.ServiceId.Trim().ToLowerInvariant(),
+                item.MaxConcurrentSessions
+            })
+            .ToArray();
+
+        var allowedDevices = normalizedAssignments
+            .Select(item => (item.DeviceId, item.AccountId, item.ServiceId))
             .ToHashSet();
+
+        // The account-wide cap is the strictest active assignment value. The
+        // admin UI updates all of them together, while Min also fails closed
+        // if older data contains inconsistent limits.
+        var maxByAccount = normalizedAssignments
+            .GroupBy(item => (item.AccountId, item.ServiceId))
+            .ToDictionary(
+                group => group.Key,
+                group => group.Min(item => item.MaxConcurrentSessions));
 
         lock (_sync)
         {
@@ -98,9 +118,32 @@ public sealed class ClientSessionManager
                     continue;
                 }
 
-                if (!allowed.Contains((lease.AccountId, lease.ServiceId)))
+                if (!allowedDevices.Contains((lease.DeviceId, lease.AccountId, lease.ServiceId))
+                    || !maxByAccount.TryGetValue((lease.AccountId, lease.ServiceId), out var maxSessions))
                 {
                     _sessions.Remove(id);
+                    continue;
+                }
+
+                // If the manager reduced the account-wide cap, keep the oldest
+                // leases and expire newer ones. All active station assignments
+                // carry the same account-wide limit.
+                var activeForAccount = _sessions.Values
+                    .Where(item => item.AccountId == lease.AccountId)
+                    .OrderBy(item => item.StartedAtUtc)
+                    .ThenBy(item => item.SessionId)
+                    .ToArray();
+
+                if (activeForAccount.Length > maxSessions)
+                {
+                    foreach (var excess in activeForAccount.Skip(maxSessions))
+                    {
+                        _sessions.Remove(excess.SessionId);
+                    }
+                }
+
+                if (!_sessions.ContainsKey(id))
+                {
                     continue;
                 }
 

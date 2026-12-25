@@ -135,7 +135,7 @@ public sealed class GameNetDbContext(DbContextOptions<GameNetDbContext> options)
                 .IsUnique().HasFilter("\"IsEnabled\" = TRUE")
                 .HasDatabaseName("IX_account_assignments_Device_Service_Active");
             entity.HasIndex(item => item.AccountId)
-                .IsUnique().HasFilter("\"IsEnabled\" = TRUE")
+                .HasFilter("\"IsEnabled\" = TRUE")
                 .HasDatabaseName("IX_account_assignments_Account_Active");
             entity.HasOne<ManagedDevice>().WithMany().HasForeignKey(item => item.DeviceId)
                 .OnDelete(DeleteBehavior.Restrict);

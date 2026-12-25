@@ -6,7 +6,7 @@ namespace GameNet.Accounts.Server.Tests;
 public sealed class ClientSessionManagerTests
 {
     [Fact]
-    public void TryStart_AllowsSessionsUpToConfiguredLimit()
+    public void TryStart_AllowsSessionsUpToConfiguredLimitAcrossDevices()
     {
         var manager = new ClientSessionManager();
         var now = DateTimeOffset.UtcNow;
@@ -21,7 +21,7 @@ public sealed class ClientSessionManagerTests
     }
 
     [Fact]
-    public void TryStart_RejectsSessionAboveConfiguredLimit()
+    public void TryStart_RejectsSessionAboveConfiguredAccountLimit()
     {
         var manager = new ClientSessionManager();
         var now = DateTimeOffset.UtcNow;
@@ -80,13 +80,45 @@ public sealed class ClientSessionManagerTests
         manager.TryStart(session, device, account, "steam", 1, now);
 
         var wrongDevice = manager.RenewForDevice(
-            otherDevice, [session], [(account, "steam")], now.AddSeconds(1));
+            otherDevice, [session], [new ClientSessionAssignmentLimit(device, account, "steam", 1)], now.AddSeconds(1));
         var revoked = manager.RenewForDevice(
             device, [session], [], now.AddSeconds(2));
 
         Assert.Empty(wrongDevice);
         Assert.Empty(revoked);
         Assert.Equal(0, manager.GetActiveCount(account, now.AddSeconds(3)));
+    }
+
+    [Fact]
+    public void RenewForDevice_ExpiresNewestLeaseAfterAccountLimitIsReduced()
+    {
+        var manager = new ClientSessionManager();
+        var now = DateTimeOffset.UtcNow;
+        var account = Guid.NewGuid();
+        var oldestDevice = Guid.NewGuid();
+        var newestDevice = Guid.NewGuid();
+        var oldestSession = Guid.NewGuid();
+        var newestSession = Guid.NewGuid();
+
+        manager.TryStart(oldestSession, oldestDevice, account, "steam", 2, now);
+        manager.TryStart(newestSession, newestDevice, account, "steam", 2, now.AddSeconds(1));
+
+        var renewed = manager.RenewForDevice(
+            oldestDevice,
+            [oldestSession],
+            [
+                new ClientSessionAssignmentLimit(oldestDevice, account, "steam", 1),
+                new ClientSessionAssignmentLimit(newestDevice, account, "steam", 1)
+            ],
+            now.AddSeconds(2));
+
+        Assert.Contains(oldestSession, renewed);
+        Assert.Equal(1, manager.GetActiveCount(account, now.AddSeconds(3)));
+        Assert.Empty(manager.RenewForDevice(
+            newestDevice,
+            [newestSession],
+            [new ClientSessionAssignmentLimit(oldestDevice, account, "steam", 1), new ClientSessionAssignmentLimit(newestDevice, account, "steam", 1)],
+            now.AddSeconds(4)));
     }
 
     [Fact]

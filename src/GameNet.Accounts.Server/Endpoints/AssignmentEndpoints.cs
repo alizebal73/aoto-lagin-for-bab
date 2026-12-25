@@ -143,16 +143,15 @@ public static class AssignmentEndpoints
                 "اکانت انتخاب‌شده متعلق به این سرویس نیست."));
         }
 
-        var accountAlreadyAssigned = await db.Assignments.AnyAsync(
-            item => item.AccountId == account.Id && item.IsEnabled
-                && !(item.DeviceId == device.Id && item.ServiceId == request.ServiceId),
-            cancellationToken);
-
-        if (accountAlreadyAssigned)
+        // The session cap belongs to the account, not to an individual station.
+        // Keep every active assignment for this account on the same global limit.
+        var existingAccountAssignments = await db.Assignments
+            .Where(item => item.AccountId == account.Id && item.IsEnabled)
+            .ToListAsync(cancellationToken);
+        foreach (var existingAssignment in existingAccountAssignments)
         {
-            return Results.Conflict(new ApiError(
-                "account_already_assigned",
-                "این اکانت هم‌اکنون به کامپیوتر دیگری تخصیص داده شده است."));
+            existingAssignment.MaxConcurrentSessions = request.MaxConcurrentSessions;
+            existingAssignment.UpdatedAtUtc = DateTimeOffset.UtcNow;
         }
 
         var assignment = await db.Assignments.SingleOrDefaultAsync(
@@ -252,20 +251,18 @@ public static class AssignmentEndpoints
                 "اکانت فعال و متعلق به همان سرویس را انتخاب کن."));
         }
 
-        var alreadyAssigned = await db.Assignments.AnyAsync(
-            item => item.AccountId == account.Id && item.IsEnabled && item.Id != id,
-            cancellationToken);
-
-        if (alreadyAssigned)
-        {
-            return Results.Conflict(new ApiError(
-                "account_already_assigned",
-                "این اکانت به کامپیوتر دیگری تخصیص داده شده است."));
-        }
-
         assignment.AccountId = account.Id;
         assignment.MaxConcurrentSessions = request.MaxConcurrentSessions;
         assignment.UpdatedAtUtc = DateTimeOffset.UtcNow;
+
+        var accountAssignments = await db.Assignments
+            .Where(item => item.AccountId == account.Id && item.IsEnabled)
+            .ToListAsync(cancellationToken);
+        foreach (var accountAssignment in accountAssignments)
+        {
+            accountAssignment.MaxConcurrentSessions = request.MaxConcurrentSessions;
+            accountAssignment.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        }
         await db.SaveChangesAsync(cancellationToken);
 
         var device = await db.Devices.SingleAsync(item => item.Id == assignment.DeviceId, cancellationToken);
