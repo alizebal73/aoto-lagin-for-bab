@@ -100,6 +100,7 @@ public static class AssignmentEndpoints
         }
 
         var validationError = ValidateService(request.ServiceId);
+        var normalizedServiceId = AccountServiceCatalog.Find(request.ServiceId)?.Id;
         if (request.MaxConcurrentSessions is < 1 or > ClientSessionManager.MaximumAllowedConcurrentSessions)
         {
             return Results.BadRequest(new ApiError(
@@ -136,7 +137,8 @@ public static class AssignmentEndpoints
             return Results.BadRequest(new ApiError("account_unavailable", "اکانت انتخاب‌شده وجود ندارد یا غیرفعال است."));
         }
 
-        if (!string.Equals(account.ServiceId, request.ServiceId, StringComparison.OrdinalIgnoreCase))
+        if (normalizedServiceId is null
+            || !string.Equals(account.ServiceId, normalizedServiceId, StringComparison.OrdinalIgnoreCase))
         {
             return Results.BadRequest(new ApiError(
                 "account_service_mismatch",
@@ -156,7 +158,7 @@ public static class AssignmentEndpoints
 
         var assignment = await db.Assignments.SingleOrDefaultAsync(
             item => item.DeviceId == device.Id
-                && item.ServiceId == request.ServiceId,
+                && item.ServiceId == normalizedServiceId,
             cancellationToken);
 
         if (assignment is null)
@@ -165,7 +167,7 @@ public static class AssignmentEndpoints
             {
                 Id = Guid.NewGuid(),
                 DeviceId = device.Id,
-                ServiceId = request.ServiceId,
+                ServiceId = normalizedServiceId!,
                 AccountId = account.Id,
                 MaxConcurrentSessions = request.MaxConcurrentSessions,
                 IsEnabled = true,
