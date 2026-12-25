@@ -96,6 +96,27 @@ public sealed class CredentialGrantManager
         }
     }
 
+    public int RevokeDevice(Guid deviceId)
+    {
+        if (deviceId == Guid.Empty) return 0;
+        lock (_sync)
+        {
+            var keys = _grants.Keys.Where(key => key.DeviceId == deviceId).ToArray();
+            foreach (var key in keys) _grants.Remove(key);
+            return keys.Length;
+        }
+    }
+
+    public int ClearAll()
+    {
+        lock (_sync)
+        {
+            var count = _grants.Count;
+            _grants.Clear();
+            return count;
+        }
+    }
+
     private void RemoveExpiredCore(DateTimeOffset nowUtc)
     {
         foreach (var key in _grants

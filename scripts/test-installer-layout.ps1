@@ -199,6 +199,19 @@ try {
     Assert-True (-not (Test-Path -LiteralPath $launcherStartMenu)) "Launcher Start Menu shortcut remains after uninstall."
     Assert-True (-not $global:GameNetTestFirewallRules.ContainsKey($adminRule)) "Admin firewall rule remains after uninstall."
     Assert-True (-not $global:GameNetTestFirewallRules.ContainsKey($clientRule)) "Client firewall rule remains after uninstall."
+
+    $tlsRuleName = "GameNet Accounts LAN API 5081"
+    $global:GameNetTestFirewallRules[$tlsRuleName] = [pscustomobject]@{
+        DisplayName = $tlsRuleName
+        Program = "GameNet.Server"
+    }
+    & $uninstallScript -Role Admin -InstallRoot $adminInstallRoot
+    Assert-True ($global:GameNetTestFirewallRules.ContainsKey($tlsRuleName)) "Removing Admin unexpectedly removed the shared Server TLS firewall rule."
+    & $uninstallScript -Role Client -InstallRoot $clientInstallRoot
+    Assert-True ($global:GameNetTestFirewallRules.ContainsKey($tlsRuleName)) "Removing Client unexpectedly removed the shared Server TLS firewall rule."
+    & $uninstallScript -Role Server -InstallRoot (Join-Path $testRoot "server-only")
+    Assert-True (-not $global:GameNetTestFirewallRules.ContainsKey($tlsRuleName)) "Removing Server did not remove the shared TLS firewall rule."
+    Write-Host "Installer/uninstaller role-scoped firewall checks passed." -ForegroundColor Green
     Write-Host "Installer/uninstaller integration checks passed." -ForegroundColor Green
 }
 finally {

@@ -189,40 +189,58 @@ public sealed class LauncherProcessService : IDisposable
         ClientDeviceIdentity identity,
         Guid sessionId)
     {
-        while (_runningTrees.TryGetValue(serviceId, out var current)
-            && ReferenceEquals(current, tree))
+        var serviceLock = _serviceLocks.GetOrAdd(serviceId, _ => new SemaphoreSlim(1, 1));
+        while (true)
         {
             await Task.Delay(TimeSpan.FromMilliseconds(500));
+            var releaseRemoteSession = false;
 
-            if (!_runningTrees.TryGetValue(serviceId, out current)
-                || !ReferenceEquals(current, tree))
-            {
-                return;
-            }
-
-            int activeProcesses;
+            await serviceLock.WaitAsync();
             try
             {
-                activeProcesses = tree.ActiveProcessCount;
+                // StopAsync uses this same lock. If it failed to terminate the process,
+                // it restores the tree before releasing the lock and this monitor keeps running.
+                if (!_runningTrees.TryGetValue(serviceId, out var current)
+                    || !ReferenceEquals(current, tree))
+                {
+                    return;
+                }
+
+                int activeProcesses;
+                try
+                {
+                    activeProcesses = tree.ActiveProcessCount;
+                }
+                catch (ObjectDisposedException)
+                {
+                    return;
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    continue;
+                }
+
+                if (activeProcesses > 0) continue;
+
+                if (_runningTrees.TryRemove(serviceId, out var completedTree)
+                    && ReferenceEquals(completedTree, tree))
+                {
+                    completedTree.Dispose();
+                    if (_runningSessionIds.TryGetValue(serviceId, out var trackedSessionId)
+                        && trackedSessionId == sessionId)
+                    {
+                        _runningSessionIds.TryRemove(serviceId, out _);
+                        releaseRemoteSession = true;
+                    }
+                }
             }
-            catch (ObjectDisposedException)
+            finally
             {
-                return;
-            }
-            catch (System.ComponentModel.Win32Exception)
-            {
-                // A failed query must not release the session; retry while the job remains tracked.
-                continue;
+                serviceLock.Release();
             }
 
-            if (activeProcesses > 0) continue;
-
-            if (_runningTrees.TryGetValue(serviceId, out current)
-                && ReferenceEquals(current, tree)
-                && _runningTrees.TryRemove(serviceId, out var completedTree))
+            if (releaseRemoteSession)
             {
-                completedTree.Dispose();
-                _runningSessionIds.TryRemove(serviceId, out _);
                 await ReleaseRemoteSessionAsync(apiClient, identity, sessionId);
             }
 

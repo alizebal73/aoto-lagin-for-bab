@@ -5,12 +5,14 @@ using System.Net.Http.Json;
 using System.Net.Security;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using GameNet.Accounts.Contracts;
 
 namespace GameNet.Accounts.Client;
 
 public sealed class ClientApiClient : IDisposable
 {
+    private static readonly JsonSerializerOptions SignedRequestJsonOptions = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _httpClient;
     private readonly byte[]? _expectedPin;
 
@@ -263,7 +265,11 @@ public sealed class ClientApiClient : IDisposable
         var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
         var nonceBytes = RandomNumberGenerator.GetBytes(16);
         var nonce = Convert.ToBase64String(nonceBytes);
-        var canonical = Encoding.UTF8.GetBytes($"{method.Method.ToUpperInvariant()}\n{requestPath}\n{timestamp}\n{nonce}");
+        var bodyBytes = JsonSerializer.SerializeToUtf8Bytes(body, SignedRequestJsonOptions);
+        var bodyHash = SHA256.HashData(bodyBytes);
+        var bodyHashText = Convert.ToHexString(bodyHash);
+        var canonical = Encoding.UTF8.GetBytes(
+            $"{method.Method.ToUpperInvariant()}\n{requestPath}\n{timestamp}\n{nonce}\n{bodyHashText}");
         byte[]? signature = null;
 
         try
@@ -271,8 +277,9 @@ public sealed class ClientApiClient : IDisposable
             signature = identity.Sign(canonical);
             using var request = new HttpRequestMessage(method, relativePath)
             {
-                Content = JsonContent.Create(body)
+                Content = new ByteArrayContent(bodyBytes)
             };
+            request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
             AddDeviceSignatureHeaders(request, identity, timestamp, nonce, signature);
             using var response = await _httpClient.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)
@@ -286,6 +293,8 @@ public sealed class ClientApiClient : IDisposable
         finally
         {
             CryptographicOperations.ZeroMemory(nonceBytes);
+            CryptographicOperations.ZeroMemory(bodyBytes);
+            CryptographicOperations.ZeroMemory(bodyHash);
             CryptographicOperations.ZeroMemory(canonical);
             if (signature is not null) CryptographicOperations.ZeroMemory(signature);
         }

@@ -155,4 +155,46 @@ public sealed class ClientSessionManagerTests
         Assert.True(manager.End(device, session));
         Assert.Equal(0, manager.GetActiveCount(account, DateTimeOffset.UtcNow));
     }
+    [Fact]
+    public void TryStart_IdempotentRetryDoesNotKeepNewestSessionAfterLimitIsReduced()
+    {
+        var manager = new ClientSessionManager();
+        var now = DateTimeOffset.UtcNow;
+        var account = Guid.NewGuid();
+        var oldestSession = Guid.NewGuid();
+        var newestSession = Guid.NewGuid();
+        var oldestDevice = Guid.NewGuid();
+        var newestDevice = Guid.NewGuid();
+
+        manager.TryStart(oldestSession, oldestDevice, account, "steam", 2, now);
+        manager.TryStart(newestSession, newestDevice, account, "steam", 2, now.AddSeconds(1));
+
+        var newestRetry = manager.TryStart(newestSession, newestDevice, account, "steam", 1, now.AddSeconds(2));
+        var oldestRetry = manager.TryStart(oldestSession, oldestDevice, account, "steam", 1, now.AddSeconds(3));
+
+        Assert.False(newestRetry.Started);
+        Assert.True(newestRetry.AtCapacity);
+        Assert.True(oldestRetry.Started);
+        Assert.Equal(1, manager.GetActiveCount(account, now.AddSeconds(4)));
+    }
+
+    [Fact]
+    public void ClearAllAndRevokeDevice_RemoveOnlyExpectedLeases()
+    {
+        var manager = new ClientSessionManager();
+        var now = DateTimeOffset.UtcNow;
+        var device = Guid.NewGuid();
+        var otherDevice = Guid.NewGuid();
+        var account = Guid.NewGuid();
+
+        manager.TryStart(Guid.NewGuid(), device, account, "steam", 3, now);
+        manager.TryStart(Guid.NewGuid(), device, account, "epic-games", 3, now);
+        manager.TryStart(Guid.NewGuid(), otherDevice, account, "steam", 3, now);
+
+        Assert.Equal(2, manager.RevokeDevice(device));
+        Assert.Equal(1, manager.GetActiveCount(account, now.AddSeconds(1)));
+        Assert.Equal(1, manager.ClearAll());
+        Assert.Equal(0, manager.GetActiveCount(account, now.AddSeconds(2)));
+    }
+
 }

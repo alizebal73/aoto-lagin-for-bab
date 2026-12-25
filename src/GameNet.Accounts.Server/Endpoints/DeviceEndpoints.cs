@@ -125,6 +125,8 @@ public static partial class DeviceEndpoints
         HttpContext context,
         IServiceProvider services,
         VaultSessionManager sessions,
+        ClientSessionManager clientSessions,
+        CredentialGrantManager credentialGrants,
         CancellationToken cancellationToken)
     {
         var authorized = Authorize(context, sessions);
@@ -163,6 +165,12 @@ public static partial class DeviceEndpoints
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        if (!device.IsEnabled)
+        {
+            clientSessions.RevokeDevice(device.Id);
+            credentialGrants.RevokeDevice(device.Id);
+        }
+
         return Results.Ok(ToSummary(device));
     }
 
@@ -171,6 +179,8 @@ public static partial class DeviceEndpoints
         HttpContext context,
         IServiceProvider services,
         VaultSessionManager sessions,
+        ClientSessionManager clientSessions,
+        CredentialGrantManager credentialGrants,
         CancellationToken cancellationToken)
     {
         var authorized = Authorize(context, sessions);
@@ -228,6 +238,9 @@ public static partial class DeviceEndpoints
         device.EnrollmentTokenHash = tokenHash;
         device.EnrollmentTokenExpiresAtUtc = expiresAt;
         await db.SaveChangesAsync(cancellationToken);
+
+        clientSessions.RevokeDevice(device.Id);
+        credentialGrants.RevokeDevice(device.Id);
 
         return Results.Ok(new DeviceEnrollmentResponse(ToSummary(device), token, expiresAt));
     }

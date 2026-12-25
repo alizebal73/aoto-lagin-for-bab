@@ -85,7 +85,6 @@ try {
             Stop-ScheduledTask -TaskName $serviceName -ErrorAction SilentlyContinue
             Unregister-ScheduledTask -TaskName $serviceName -Confirm:$false -ErrorAction Stop
         }
-    }
 
         $tlsRuleName = "GameNet Accounts LAN API 5081"
         $tlsRules = Get-NetFirewallRule -DisplayName $tlsRuleName -ErrorAction SilentlyContinue
@@ -95,6 +94,7 @@ try {
                 throw "GameNet TLS firewall rule remains after Server removal."
             }
         }
+    }
 
     foreach ($item in $roles) {
         $directory = Join-Path $InstallRoot $item

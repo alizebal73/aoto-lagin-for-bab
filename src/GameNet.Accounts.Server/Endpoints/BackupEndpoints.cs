@@ -102,6 +102,8 @@ public static class BackupEndpoints
         HttpContext context,
         IServiceProvider services,
         VaultSessionManager sessions,
+        ClientSessionManager clientSessions,
+        CredentialGrantManager credentialGrants,
         CancellationToken cancellationToken)
     {
         var auth = Authorize(context, sessions);
@@ -215,8 +217,11 @@ public static class BackupEndpoints
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        // Restoring replaces the vault header; invalidate the bootstrap session immediately.
+        // Restore replaces all account/device state. Revoke in-memory access as soon as
+        // the transaction commits; no pre-restore customer session or grant may survive.
         sessions.Lock();
+        clientSessions.ClearAll();
+        credentialGrants.ClearAll();
 
         return Results.Ok(new BackupOperationResponse(
             "restored",

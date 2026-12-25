@@ -85,6 +85,26 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+// Session start/heartbeat bodies are signed byte-for-byte. Enable buffering before
+// minimal-API JSON binding consumes the stream, and keep these small requests bounded.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api/v1/client/me/sessions")
+        && HttpMethods.IsPost(context.Request.Method))
+    {
+        const long maximumSignedBodyLength = 64 * 1024;
+        if (context.Request.ContentLength is > maximumSignedBodyLength)
+        {
+            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            return;
+        }
+
+        context.Request.EnableBuffering(bufferThreshold: 16 * 1024, bufferLimit: maximumSignedBodyLength);
+    }
+
+    await next();
+});
 app.UseRateLimiter();
 
 var dbFactory = app.Services.GetService<IDbContextFactory<GameNetDbContext>>();

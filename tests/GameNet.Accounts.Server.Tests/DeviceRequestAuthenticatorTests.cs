@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -74,6 +75,22 @@ public sealed class DeviceRequestAuthenticatorTests
             Assert.Equal(deviceId, authenticated.DeviceId);
             Assert.Equal(stationCode, authenticated.StationCode);
 
+            var requestBody = Encoding.UTF8.GetBytes("{\"sessionId\":\"00000000-0000-0000-0000-000000000001\",\"serviceId\":\"steam\"}");
+            var signedBodyRequest = CreateSignedRequest(
+                deviceId, deviceKey, HttpMethods.Post, "/api/v1/client/me/sessions/", requestBody);
+            var authenticatedBody = await authenticator.AuthenticateAsync(signedBodyRequest, CancellationToken.None);
+            Assert.NotNull(authenticatedBody);
+
+            var bodyTamperRequest = CreateSignedRequest(
+                deviceId, deviceKey, HttpMethods.Post, "/api/v1/client/me/sessions/", requestBody);
+            var tamperedBody = Encoding.UTF8.GetBytes("{\"sessionId\":\"00000000-0000-0000-0000-000000000002\",\"serviceId\":\"steam\"}");
+            bodyTamperRequest.Request.Body = new MemoryStream(tamperedBody);
+            bodyTamperRequest.Request.ContentLength = tamperedBody.Length;
+            var tamperedBodyResult = await authenticator.AuthenticateAsync(bodyTamperRequest, CancellationToken.None);
+            Assert.Null(tamperedBodyResult);
+            CryptographicOperations.ZeroMemory(requestBody);
+            CryptographicOperations.ZeroMemory(tamperedBody);
+
             // The exact same signed request must not be reusable.
             var replay = await authenticator.AuthenticateAsync(
                 firstRequest,
@@ -107,14 +124,26 @@ public sealed class DeviceRequestAuthenticatorTests
         }
     }
 
-    private static DefaultHttpContext CreateSignedRequest(Guid deviceId, ECDsa privateKey)
+    private static DefaultHttpContext CreateSignedRequest(
+        Guid deviceId,
+        ECDsa privateKey,
+        string method = HttpMethods.Get,
+        string path = "/api/v1/client/me/services",
+        byte[]? body = null)
     {
         var nonceBytes = RandomNumberGenerator.GetBytes(16);
         var nonce = Convert.ToBase64String(nonceBytes);
         var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
             .ToString(CultureInfo.InvariantCulture);
-        var path = "/api/v1/client/me/services";
-        var canonical = Encoding.UTF8.GetBytes($"GET\n{path}\n{timestamp}\n{nonce}");
+        var canonicalText = $"{method.ToUpperInvariant()}\n{path}\n{timestamp}\n{nonce}";
+        byte[]? bodyHash = null;
+        if (body is { Length: > 0 })
+        {
+            bodyHash = SHA256.HashData(body);
+            canonicalText += "\n" + Convert.ToHexString(bodyHash);
+        }
+
+        var canonical = Encoding.UTF8.GetBytes(canonicalText);
         var signature = privateKey.SignData(
             canonical,
             HashAlgorithmName.SHA256,
@@ -124,13 +153,18 @@ public sealed class DeviceRequestAuthenticatorTests
         {
             var context = new DefaultHttpContext();
             context.Connection.RemoteIpAddress = IPAddress.Loopback;
-            context.Request.Method = HttpMethods.Get;
+            context.Request.Method = method;
             context.Request.Path = path;
             context.Request.Headers[DeviceRequestAuthenticator.DeviceIdHeader] = deviceId.ToString("D");
             context.Request.Headers[DeviceRequestAuthenticator.TimestampHeader] = timestamp;
             context.Request.Headers[DeviceRequestAuthenticator.NonceHeader] = nonce;
-            context.Request.Headers[DeviceRequestAuthenticator.SignatureHeader] =
-                Convert.ToBase64String(signature);
+            context.Request.Headers[DeviceRequestAuthenticator.SignatureHeader] = Convert.ToBase64String(signature);
+            if (body is { Length: > 0 })
+            {
+                context.Request.ContentType = "application/json";
+                context.Request.ContentLength = body.Length;
+                context.Request.Body = new MemoryStream(body, writable: false);
+            }
             return context;
         }
         finally
@@ -138,6 +172,7 @@ public sealed class DeviceRequestAuthenticatorTests
             CryptographicOperations.ZeroMemory(nonceBytes);
             CryptographicOperations.ZeroMemory(canonical);
             CryptographicOperations.ZeroMemory(signature);
+            if (bodyHash is not null) CryptographicOperations.ZeroMemory(bodyHash);
         }
     }
 

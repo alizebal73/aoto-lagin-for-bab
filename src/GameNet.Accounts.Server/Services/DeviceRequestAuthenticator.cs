@@ -18,6 +18,7 @@ public sealed class DeviceRequestAuthenticator(
     public const string SignatureHeader = "X-GameNet-Signature";
     private static readonly TimeSpan AllowedClockSkew = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan NonceRetention = TimeSpan.FromMinutes(10);
+    private const int MaximumSignedBodyLength = 64 * 1024;
 
     public async Task<AuthenticatedDevice?> AuthenticateAsync(HttpContext context, CancellationToken cancellationToken)
     {
@@ -60,11 +61,36 @@ public sealed class DeviceRequestAuthenticator(
 
         byte[]? signedData = null;
         byte[]? nonceHash = null;
+        byte[]? requestBody = null;
+        byte[]? bodyHash = null;
         try
         {
+            var hasBody = context.Request.ContentLength is > 0
+                || context.Request.Headers.ContainsKey("Transfer-Encoding");
+            if (hasBody)
+            {
+                if (!context.Request.Body.CanSeek) return null;
+                var originalPosition = context.Request.Body.Position;
+                try
+                {
+                    context.Request.Body.Position = 0;
+                    using var bodyBuffer = new MemoryStream();
+                    await context.Request.Body.CopyToAsync(bodyBuffer, cancellationToken);
+                    if (bodyBuffer.Length > MaximumSignedBodyLength) return null;
+                    requestBody = bodyBuffer.ToArray();
+                    bodyHash = SHA256.HashData(requestBody);
+                }
+                finally
+                {
+                    context.Request.Body.Position = originalPosition;
+                }
+            }
+
             var pathAndQuery = $"{context.Request.PathBase}{context.Request.Path}{context.Request.QueryString}";
-            signedData = Encoding.UTF8.GetBytes(string.Join("\n", context.Request.Method.ToUpperInvariant(),
-                pathAndQuery, timestamp.ToString(CultureInfo.InvariantCulture), nonceText));
+            var canonical = string.Join("\n", context.Request.Method.ToUpperInvariant(),
+                pathAndQuery, timestamp.ToString(CultureInfo.InvariantCulture), nonceText);
+            if (bodyHash is not null) canonical += "\n" + Convert.ToHexString(bodyHash);
+            signedData = Encoding.UTF8.GetBytes(canonical);
             using var publicKey = ECDsa.Create();
             publicKey.ImportSubjectPublicKeyInfo(device.DevicePublicKey, out var bytesRead);
             if (bytesRead != device.DevicePublicKey.Length || publicKey.KeySize != 256
@@ -94,6 +120,8 @@ public sealed class DeviceRequestAuthenticator(
             CryptographicOperations.ZeroMemory(signature);
             if (signedData is not null) CryptographicOperations.ZeroMemory(signedData);
             if (nonceHash is not null) CryptographicOperations.ZeroMemory(nonceHash);
+            if (requestBody is not null) CryptographicOperations.ZeroMemory(requestBody);
+            if (bodyHash is not null) CryptographicOperations.ZeroMemory(bodyHash);
         }
     }
 

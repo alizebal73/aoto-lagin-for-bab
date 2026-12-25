@@ -90,4 +90,26 @@ public sealed class CredentialGrantManagerTests
         Assert.True(manager.Revoke(deviceId, "steam"));
         Assert.Null(manager.TryConsume(deviceId, "steam", 7, now.AddSeconds(1)));
     }
+    [Fact]
+    public void RevokeDevice_RemovesAllPendingGrantsForThatDevice()
+    {
+        var manager = new CredentialGrantManager();
+        var now = DateTimeOffset.UtcNow;
+        var deviceId = Guid.NewGuid();
+        var otherDeviceId = Guid.NewGuid();
+
+        manager.Create(deviceId, Guid.NewGuid(), "steam", 7, now);
+        manager.Create(deviceId, Guid.NewGuid(), "epic-games", 7, now);
+        manager.Create(otherDeviceId, Guid.NewGuid(), "steam", 7, now);
+
+        Assert.Equal(2, manager.RevokeDevice(deviceId));
+        Assert.Null(manager.TryConsume(deviceId, "steam", 7, now.AddSeconds(1)));
+        Assert.Null(manager.TryConsume(deviceId, "epic-games", 7, now.AddSeconds(1)));
+        Assert.NotNull(manager.TryConsume(otherDeviceId, "steam", 7, now.AddSeconds(1)));
+
+        manager.Create(otherDeviceId, Guid.NewGuid(), "zula", 7, now.AddSeconds(2));
+        Assert.Equal(1, manager.ClearAll());
+        Assert.Null(manager.TryConsume(otherDeviceId, "zula", 7, now.AddSeconds(3)));
+    }
+
 }

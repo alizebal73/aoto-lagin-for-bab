@@ -47,9 +47,27 @@ public sealed class ClientSessionManager
                     return ClientSessionStartResult.Invalid;
                 }
 
+                var accountSessions = _sessions.Values
+                    .Where(item => item.AccountId == accountId)
+                    .OrderBy(item => item.StartedAtUtc)
+                    .ThenBy(item => item.SessionId)
+                    .ToArray();
+
+                foreach (var excess in accountSessions.Skip(maxConcurrentSessions))
+                {
+                    _sessions.Remove(excess.SessionId);
+                }
+
+                if (!_sessions.TryGetValue(sessionId, out existing))
+                {
+                    return new ClientSessionStartResult(
+                        false, true, CountForAccountCore(accountId), maxConcurrentSessions, null);
+                }
+
                 var renewed = existing with { ExpiresAtUtc = nowUtc.Add(LeaseLifetime) };
                 _sessions[sessionId] = renewed;
-                return new ClientSessionStartResult(true, false, CountForAccountCore(accountId), maxConcurrentSessions, renewed.ExpiresAtUtc);
+                return new ClientSessionStartResult(
+                    true, false, CountForAccountCore(accountId), maxConcurrentSessions, renewed.ExpiresAtUtc);
             }
 
             var active = CountForAccountCore(accountId);
@@ -152,6 +170,28 @@ public sealed class ClientSessionManager
             }
 
             return renewed;
+        }
+    }
+
+    public int RevokeDevice(Guid deviceId)
+    {
+        if (deviceId == Guid.Empty) return 0;
+        lock (_sync)
+        {
+            var ids = _sessions.Values.Where(item => item.DeviceId == deviceId)
+                .Select(item => item.SessionId).ToArray();
+            foreach (var id in ids) _sessions.Remove(id);
+            return ids.Length;
+        }
+    }
+
+    public int ClearAll()
+    {
+        lock (_sync)
+        {
+            var count = _sessions.Count;
+            _sessions.Clear();
+            return count;
         }
     }
 
