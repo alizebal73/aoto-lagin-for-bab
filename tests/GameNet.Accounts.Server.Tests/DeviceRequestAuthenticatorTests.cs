@@ -127,7 +127,7 @@ public sealed class DeviceRequestAuthenticatorTests
     private static DefaultHttpContext CreateSignedRequest(
         Guid deviceId,
         ECDsa privateKey,
-        string method = HttpMethods.Get,
+        string method = "GET",
         string path = "/api/v1/client/me/services",
         byte[]? body = null)
     {
