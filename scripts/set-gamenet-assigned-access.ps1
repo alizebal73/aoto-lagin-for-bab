@@ -337,7 +337,12 @@ try {
     Write-Host "Kiosk policy state and rollback data are stored under: $StateRoot"
 }
 finally {
-    if ($null -ne $operationResult) {
+    # Never leave a timed-out SYSTEM task registered to apply Kiosk later.
+    $pendingTask = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+    if ($null -ne $pendingTask) {
+        if ($pendingTask.State -eq "Running") {
+            Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+        }
         Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
     }
 }
