@@ -105,11 +105,15 @@ function PrepareToInstall(var NeedsRestart:Boolean):String;
 var Code:Integer;Args:String;
 begin
  Result:='';
- Args:='-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command '+
-  '"$s=Get-Service -Name ''GameNetAccountsServer'' -ErrorAction SilentlyContinue; if($null -ne $s){Stop-Service -Name ''GameNetAccountsServer'' -Force; $s=Get-Service -Name ''GameNetAccountsServer''; $s.WaitForStatus(''Stopped'',[TimeSpan]::FromSeconds(30))}"';
- if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),Args,'',SW_HIDE,ewWaitUntilTerminated,Code) then
-  Result:='نتوانستم سرویس قبلی GameNet را برای ارتقا متوقف کنم.'
- else if Code<>0 then Result:='سرویس قبلی GameNet متوقف نشد؛ برای جلوگیری از خرابی نصب ادامه پیدا نمی‌کند.';
+ if IsServerRole then
+ begin
+  Args:='-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command '+
+   '"$s=Get-Service -Name ''GameNetAccountsServer'' -ErrorAction SilentlyContinue; if($null -ne $s){Stop-Service -Name ''GameNetAccountsServer'' -Force; $s=Get-Service -Name ''GameNetAccountsServer''; $s.WaitForStatus(''Stopped'',[TimeSpan]::FromSeconds(30))}"';
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),Args,'',SW_HIDE,ewWaitUntilTerminated,Code) then
+   Result:='نتوانستم سرویس قبلی GameNet را برای ارتقا متوقف کنم.'
+  else if Code<>0 then
+   Result:='سرویس قبلی GameNet متوقف نشد؛ برای جلوگیری از خرابی نصب ادامه پیدا نمی‌کند.';
+ end;
 end;
 procedure RunPowerShell(const Arguments, OperationName: String);
 var
