@@ -1,13 +1,20 @@
 $ErrorActionPreference = "Stop"
 
 $scriptRoot = Split-Path -Parent $PSScriptRoot
-$scriptFiles = Get-ChildItem -LiteralPath (Join-Path $scriptRoot "scripts") -Filter "*.ps1" -File -Recurse
+$scriptRoots = @(
+    (Join-Path $scriptRoot "scripts"),
+    (Join-Path $scriptRoot "tests\installer")
+)
+$scriptFiles = foreach ($root in $scriptRoots) {
+    if (Test-Path -LiteralPath $root -PathType Container) {
+        Get-ChildItem -LiteralPath $root -Filter "*.ps1" -File -Recurse
+    }
+}
 $parseFailures = New-Object System.Collections.Generic.List[string]
 
 foreach ($file in $scriptFiles) {
     $tokens = $null
     $parseErrors = $null
-
     [System.Management.Automation.Language.Parser]::ParseFile(
         $file.FullName,
         [ref]$tokens,
@@ -24,4 +31,4 @@ if ($parseFailures.Count -gt 0) {
     throw "$($parseFailures.Count) PowerShell parsing error(s) found."
 }
 
-Write-Host "Validated PowerShell 5.1 syntax in $($scriptFiles.Count) scripts." -ForegroundColor Green
+Write-Host "Validated Windows PowerShell 5.1 syntax in $($scriptFiles.Count) scripts." -ForegroundColor Green

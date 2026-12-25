@@ -45,7 +45,11 @@ jobs:
 
       - name: Test installer service preflight when previous service is absent
         shell: powershell
-        run: .\\scripts\\test-installer-service-stop.ps1
+        run: .\scripts\test-installer-service-stop.ps1
+
+      - name: Test installer copy, shortcuts, rollback and uninstall
+        shell: powershell
+        run: .\scripts\test-installer-layout.ps1
 
       - name: Test Assigned Access XML generator
         shell: powershell
