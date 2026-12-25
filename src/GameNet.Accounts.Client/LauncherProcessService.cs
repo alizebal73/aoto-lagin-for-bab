@@ -8,7 +8,7 @@ namespace GameNet.Accounts.Client;
 
 public sealed class LauncherProcessService : IDisposable
 {
-    private readonly ConcurrentDictionary<string, Process> _runningProcesses =
+    private readonly ConcurrentDictionary<string, WindowsProcessTree> _runningTrees =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _serviceLocks =
         new(StringComparer.OrdinalIgnoreCase);
@@ -81,16 +81,18 @@ public sealed class LauncherProcessService : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            if (_runningProcesses.TryGetValue(service.ServiceId, out var tracked))
+            if (_runningTrees.TryGetValue(service.ServiceId, out var tracked))
             {
-                if (!tracked.HasExited)
+                if (!tracked.RootProcess.HasExited)
                 {
                     throw new InvalidOperationException(
                         $"{service.DisplayName} از قبل روی این کامپیوتر در حال اجرا است.");
                 }
 
-                _runningProcesses.TryRemove(service.ServiceId, out _);
-                tracked.Dispose();
+                if (_runningTrees.TryRemove(service.ServiceId, out var exitedTree))
+                {
+                    exitedTree.Dispose();
+                }
             }
 
             var processName = Path.GetFileNameWithoutExtension(executablePath);
@@ -108,60 +110,42 @@ public sealed class LauncherProcessService : IDisposable
                 foreach (var process in externalInstances) process.Dispose();
             }
 
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = executablePath,
-                WorkingDirectory = Path.GetDirectoryName(executablePath)!,
-                UseShellExecute = false,
-                CreateNoWindow = false
-            };
-
             // Reserve the server-side account/session slot before starting the process.
             // If Process.Start fails, release the lease immediately.
             var sessionId = Guid.NewGuid();
             await apiClient.StartSessionAsync(identity, service.ServiceId, sessionId, cancellationToken);
 
-            Process? started = null;
+            WindowsProcessTree? startedTree = null;
             try
             {
-                // No username, password, OTP, clipboard or command-line credential is used.
-                started = Process.Start(startInfo)
-                    ?? throw new InvalidOperationException($"اجرای {service.DisplayName} توسط ویندوز آغاز نشد.");
-
-                started.EnableRaisingEvents = true;
-                _runningProcesses[service.ServiceId] = started;
+                startedTree = WindowsProcessTree.Start(executablePath);
+                startedTree.RootProcess.EnableRaisingEvents = true;
+                _runningTrees[service.ServiceId] = startedTree;
                 _runningSessionIds[service.ServiceId] = sessionId;
 
                 void HandleProcessExit()
                 {
-                    if (_runningProcesses.TryGetValue(service.ServiceId, out var current)
-                        && ReferenceEquals(current, started)
-                        && _runningProcesses.TryRemove(service.ServiceId, out var removed))
+                    if (_runningTrees.TryGetValue(service.ServiceId, out var current)
+                        && ReferenceEquals(current, startedTree)
+                        && _runningTrees.TryRemove(service.ServiceId, out var removed))
                     {
-                        _runningSessionIds.TryRemove(service.ServiceId, out _);
                         removed.Dispose();
+                        _runningSessionIds.TryRemove(service.ServiceId, out _);
                         _ = ReleaseRemoteSessionAsync(apiClient, identity, sessionId);
                     }
                 }
 
-                started.Exited += (_, _) => HandleProcessExit();
-                if (started.HasExited)
-                {
-                    HandleProcessExit();
-                }
+                startedTree.RootProcess.Exited += (_, _) => HandleProcessExit();
+                if (startedTree.RootProcess.HasExited) HandleProcessExit();
             }
             catch
             {
-                if (started is not null)
+                if (startedTree is not null)
                 {
-                    if (_runningProcesses.TryRemove(service.ServiceId, out var trackedProcess))
-                    {
-                        trackedProcess.Dispose();
-                    }
+                    if (_runningTrees.TryRemove(service.ServiceId, out var trackedTree))
+                        trackedTree.Dispose();
                     else
-                    {
-                        started.Dispose();
-                    }
+                        startedTree.Dispose();
                 }
 
                 _runningSessionIds.TryRemove(service.ServiceId, out _);
@@ -180,24 +164,27 @@ public sealed class LauncherProcessService : IDisposable
         CancellationToken cancellationToken = default)
     {
         if (_disposed) return true;
-        if (!_serviceLocks.TryGetValue(serviceId, out var serviceLock)) return true;
+        if (!_serviceLocks.TryGetValue(serviceId, out var serviceLock))
+        {
+            await ReleaseSessionIfPresentAsync(serviceId, cancellationToken);
+            return true;
+        }
 
         await serviceLock.WaitAsync(cancellationToken);
         try
         {
-            if (!_runningProcesses.TryRemove(serviceId, out var process))
+            if (!_runningTrees.TryRemove(serviceId, out var tree))
             {
                 await ReleaseSessionIfPresentAsync(serviceId, cancellationToken);
                 return true;
             }
 
+            var process = tree.RootProcess;
             var keepTracking = false;
             try
             {
                 if (process.HasExited) return true;
 
-                // First request a normal window close. If the manager revoked access,
-                // force-stop the process tree after a short grace period.
                 try
                 {
                     _ = process.CloseMainWindow();
@@ -213,58 +200,51 @@ public sealed class LauncherProcessService : IDisposable
 
                 using var gracefulTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 gracefulTimeout.CancelAfter(TimeSpan.FromSeconds(3));
-
                 try
                 {
                     await process.WaitForExitAsync(gracefulTimeout.Token);
-                    return true;
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
                     try
                     {
-                        if (!process.HasExited)
-                        {
-                            process.Kill(entireProcessTree: true);
-                        }
+                        if (!process.HasExited) process.Kill(entireProcessTree: true);
                     }
                     catch (InvalidOperationException)
                     {
-                        return true;
+                        if (process.HasExited) return true;
                     }
                     catch (System.ComponentModel.Win32Exception)
                     {
                         if (process.HasExited) return true;
-
-                        _runningProcesses[serviceId] = process;
+                        _runningTrees[serviceId] = tree;
                         keepTracking = true;
                         return false;
                     }
 
                     using var forcedTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                     forcedTimeout.CancelAfter(TimeSpan.FromSeconds(3));
-
                     try
                     {
                         await process.WaitForExitAsync(forcedTimeout.Token);
-                        return true;
                     }
                     catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                     {
                         if (process.HasExited) return true;
-
-                        // Keep the Process handle so a subsequent heartbeat can retry.
-                        _runningProcesses[serviceId] = process;
+                        _runningTrees[serviceId] = tree;
                         keepTracking = true;
                         return false;
                     }
                 }
+
+                // Closing the Job Object terminates any remaining child game processes.
+                return true;
             }
             finally
             {
                 if (!keepTracking)
                 {
-                    process.Dispose();
+                    tree.Dispose();
                     await ReleaseSessionIfPresentAsync(serviceId, cancellationToken);
                 }
             }
@@ -314,14 +294,14 @@ public sealed class LauncherProcessService : IDisposable
         if (_disposed) return true;
 
         var allStopped = true;
-        var serviceIds = _runningProcesses.Keys.ToArray();
+        var serviceIds = _runningTrees.Keys
+            .Union(_runningSessionIds.Keys, StringComparer.OrdinalIgnoreCase)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
         foreach (var serviceId in serviceIds)
         {
-            if (!await StopAsync(serviceId, cancellationToken))
-            {
-                allStopped = false;
-            }
+            if (!await StopAsync(serviceId, cancellationToken)) allStopped = false;
         }
 
         return allStopped;
@@ -332,15 +312,14 @@ public sealed class LauncherProcessService : IDisposable
         if (_disposed) return;
         _disposed = true;
 
-        foreach (var pair in _runningProcesses)
+        // Closing every Job Object is a final safety net if the application exits unexpectedly.
+        foreach (var pair in _runningTrees)
         {
-            if (_runningProcesses.TryRemove(pair.Key, out var process))
-            {
-                process.Dispose();
-            }
+            if (_runningTrees.TryRemove(pair.Key, out var tree)) tree.Dispose();
         }
 
         foreach (var gate in _serviceLocks.Values) gate.Dispose();
         _serviceLocks.Clear();
     }
+
 }

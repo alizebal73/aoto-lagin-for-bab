@@ -1,4 +1,5 @@
 using System.IO;
+using System.ComponentModel;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Windows;
@@ -14,6 +15,8 @@ public partial class MainWindow : Window
     private readonly LauncherProcessService _launcherProcessService = new();
     private readonly DispatcherTimer _heartbeatTimer = new() { Interval = TimeSpan.FromSeconds(30) };
     private bool _heartbeatInProgress;
+    private bool _allowWindowClose;
+    private bool _closingInProgress;
     private readonly Dictionary<string, GameNet.Accounts.Contracts.ClientServiceItem> _assignedServices =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -22,16 +25,54 @@ public partial class MainWindow : Window
         InitializeComponent();
         _heartbeatTimer.Tick += HeartbeatTimer_Tick;
         Loaded += async (_, _) => await InitializeClientAsync();
-        Closed += async (_, _) =>
+        Closing += MainWindow_Closing;
+        Closed += (_, _) =>
         {
             _heartbeatTimer.Stop();
-            // Stop managed launchers and release their server-side session leases
-            // before disposing the signed API identity.
-            await _launcherProcessService.StopAllAsync();
             _launcherProcessService.Dispose();
             _identity?.Dispose();
             _apiClient?.Dispose();
         };
+    }
+
+    private async void MainWindow_Closing(object? sender, CancelEventArgs e)
+    {
+        if (_allowWindowClose) return;
+        e.Cancel = true;
+        if (_closingInProgress) return;
+
+        _closingInProgress = true;
+        _heartbeatTimer.Stop();
+        IsEnabled = false;
+        try
+        {
+            if (!await _launcherProcessService.StopAllAsync())
+            {
+                IsEnabled = true;
+                _closingInProgress = false;
+                _heartbeatTimer.Start();
+                MessageBox.Show(
+                    "ویندوز اجازه توقف کامل یکی از لانچرها یا بازی‌های تحت مدیریت را نداد. کلاینت باز می‌ماند تا فرایند را دستی ببندی؛ سپس دوباره خارج شو.",
+                    "بستن امن کلاینت ممکن نشد",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            _allowWindowClose = true;
+            Close();
+        }
+        catch (Exception)
+        {
+            IsEnabled = true;
+            _closingInProgress = false;
+            _heartbeatTimer.Start();
+            MessageBox.Show(
+                "توقف امن فرایندهای تحت مدیریت تأیید نشد. کلاینت باز می‌ماند؛ بازی‌ها را بررسی کن و دوباره خارج شو.",
+                "بستن امن کلاینت ناموفق بود",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private async Task InitializeClientAsync()
@@ -78,6 +119,7 @@ public partial class MainWindow : Window
         if (!await _launcherProcessService.StopAllAsync())
         {
             SetDisconnected("ویندوز اجازه بستن یکی از لانچرهای فعال را نداد. ابتدا آن را ببند و سپس ثبت مجدد را انجام بده.");
+            _heartbeatTimer.Start();
             return;
         }
 
@@ -148,29 +190,23 @@ public partial class MainWindow : Window
         }
         catch (ClientApiException exception) when (exception.Code == "device_authentication_failed")
         {
-            var stopped = await _launcherProcessService.StopAllAsync();
-            SetDisconnected(stopped
-                ? "مدیر این کامپیوتر را غیرفعال کرده یا هویت آن را باطل کرده است؛ لانچرهای مدیریت‌شده بسته شدند."
-                : "دسترسی این کامپیوتر لغو شده، اما ویندوز اجازه بستن یکی از لانچرها را نداد. آن را دستی ببند؛ کلاینت دوباره تلاش می‌کند.");
+            await FailClosedAsync("مدیر این کامپیوتر را غیرفعال کرده یا هویت آن را باطل کرده است.");
         }
         catch (ClientApiException exception)
         {
-            SetDisconnected(exception.Message);
+            await FailClosedAsync("سرور مجوز این کامپیوتر یا نشست فعال را تأیید نکرد: " + exception.Message);
         }
         catch (HttpRequestException)
         {
-            var stopped = await _launcherProcessService.StopAllAsync();
-            SetDisconnected(stopped
-                ? "ارتباط امن با سرور مدیر قطع شده است؛ لانچرهای مدیریت‌شده برای ایمنی بسته شدند."
-                : "ارتباط امن قطع شده و ویندوز اجازه بستن یکی از لانچرها را نداد؛ آن را دستی ببند.");
+            await FailClosedAsync("ارتباط امن با سرور قطع شده است.");
         }
         catch (CryptographicException)
         {
-            SetDisconnected("امضای درخواست این کامپیوتر تأیید نشد.");
+            await FailClosedAsync("اعتبار امضای رمزنگاری‌شده این کامپیوتر تأیید نشد.");
         }
-        catch (InvalidOperationException exception)
+        catch (Exception)
         {
-            SetDisconnected(exception.Message);
+            await FailClosedAsync("در بررسی وضعیت دسترسی یا نشست‌ها خطای غیرمنتظره رخ داد.");
         }
         finally
         {
@@ -219,7 +255,22 @@ public partial class MainWindow : Window
 
         // If the manager revoked an assignment or disabled its account/profile,
         // stop only the launcher processes that this GameNet client started.
-        var nextServiceIds = result.Services
+        await ApplyAssignedServicesAsync(result.Services);
+
+
+
+        ServerStatusDot.Fill = new SolidColorBrush(Color.FromRgb(57, 190, 130));
+        ServerStatusText.Text = "ارتباط امن با سرور مدیر برقرار است";
+        FooterText.Text = result.Services.Count == 0
+            ? "برای این کامپیوتر هنوز هیچ سرویس یا اکانتی تخصیص داده نشده است."
+            : $"{result.Services.Count} سرویس برای این کامپیوتر مجاز شده است.";
+        _heartbeatTimer.Start();
+    }
+
+    private async Task ApplyAssignedServicesAsync(
+        IReadOnlyList<GameNet.Accounts.Contracts.ClientServiceItem> services)
+    {
+        var nextServiceIds = services
             .Select(item => item.ServiceId)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var revokedServices = _assignedServices.Keys
@@ -230,19 +281,12 @@ public partial class MainWindow : Window
         {
             if (!await _launcherProcessService.StopAsync(serviceId))
             {
-                throw new InvalidOperationException(
-                    "مدیر دسترسی این سرویس را لغو کرده است، اما ویندوز اجازه بستن فرایند لانچر را نداد. آن را دستی ببند.");
+                throw new ManagedProcessRevocationException(
+                    "مدیر دسترسی این سرویس را لغو کرده است، اما ویندوز اجازه بستن فرایندهای آن را نداد.");
             }
         }
 
-        ShowAssignedServices(result.Services);
-
-        ServerStatusDot.Fill = new SolidColorBrush(Color.FromRgb(57, 190, 130));
-        ServerStatusText.Text = "ارتباط امن با سرور مدیر برقرار است";
-        FooterText.Text = result.Services.Count == 0
-            ? "برای این کامپیوتر هنوز هیچ سرویس یا اکانتی تخصیص داده نشده است."
-            : $"{result.Services.Count} سرویس برای این کامپیوتر مجاز شده است.";
-        _heartbeatTimer.Start();
+        ShowAssignedServices(services);
     }
 
     private void ShowAssignedServices(IReadOnlyList<GameNet.Accounts.Contracts.ClientServiceItem> services)
@@ -298,7 +342,7 @@ public partial class MainWindow : Window
             // Never rely on the service list fetched at startup. Revalidate allocation
             // and the currently enabled launcher profile immediately before execution.
             var latest = await _apiClient.GetMyServicesAsync(_identity);
-            ShowAssignedServices(latest.Services);
+            await ApplyAssignedServicesAsync(latest.Services);
 
             var service = latest.Services.FirstOrDefault(item =>
                 string.Equals(item.ServiceId, serviceId, StringComparison.OrdinalIgnoreCase));
@@ -321,32 +365,23 @@ public partial class MainWindow : Window
         }
         catch (ClientApiException exception) when (exception.Code == "device_authentication_failed")
         {
-            var stopped = await _launcherProcessService.StopAllAsync();
-            SetDisconnected(stopped
-                ? "مدیر این کامپیوتر را غیرفعال کرده یا هویت آن را باطل کرده است؛ لانچرهای مدیریت‌شده بسته شدند."
-                : "دسترسی این کامپیوتر لغو شده، اما ویندوز اجازه بستن یکی از لانچرها را نداد. کلاینت دوباره تلاش می‌کند.");
+            await FailClosedAsync("مدیر هویت این کامپیوتر را غیرفعال یا باطل کرده است.");
         }
         catch (ClientApiException exception)
         {
-            SetDisconnected(exception.Message);
-            MessageBox.Show(
-                "مجوز این کامپیوتر از سرور تأیید نشد؛ لانچر اجرا نشد.",
-                "عدم تأیید مجوز",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            await FailClosedAsync("سرور مجوز اجرا یا دسترسی این کامپیوتر را تأیید نکرد: " + exception.Message);
         }
         catch (HttpRequestException)
         {
-            SetDisconnected("ارتباط امن با سرور قطع است؛ اجرای لانچر متوقف شد.");
-            MessageBox.Show(
-                "سرور در دسترس نیست. برای جلوگیری از استفاده از مجوز قدیمی، لانچر اجرا نشد.",
-                "عدم ارتباط با سرور",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            await FailClosedAsync("ارتباط امن با سرور قطع است.");
         }
         catch (CryptographicException)
         {
-            SetDisconnected("امضای درخواست این کامپیوتر تأیید نشد.");
+            await FailClosedAsync("اعتبار امضای رمزنگاری‌شده این کامپیوتر تأیید نشد.");
+        }
+        catch (ManagedProcessRevocationException exception)
+        {
+            await FailClosedAsync(exception.Message);
         }
         catch (Exception exception) when (
             exception is InvalidOperationException
@@ -360,6 +395,28 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
+    }
+
+    private async Task FailClosedAsync(string reason)
+    {
+        var stopped = false;
+        try
+        {
+            stopped = await _launcherProcessService.StopAllAsync();
+        }
+        catch (Exception)
+        {
+            // Keep the client open and report failure if any managed process cannot be stopped.
+        }
+
+        SetDisconnected(stopped
+            ? reason + " همه لانچرها و بازی‌های تحت مدیریت بسته شدند."
+            : reason + " توقف همه فرایندها تأیید نشد؛ کلاینت را باز نگه دار و فرایند باقی‌مانده را دستی ببند.");
+    }
+
+    private sealed class ManagedProcessRevocationException(string message)
+        : InvalidOperationException(message)
+    {
     }
 
     private void SetDisconnected(string message)
