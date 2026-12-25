@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         if (_closingInProgress) return;
 
         _closingInProgress = true;
+        _launcherProcessService.PreventNewLaunches();
         _heartbeatTimer.Stop();
         IsEnabled = false;
         try

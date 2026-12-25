@@ -18,6 +18,7 @@ public sealed class LauncherProcessService : IDisposable
     private ClientApiClient? _apiClient;
     private ClientDeviceIdentity? _identity;
     private bool _disposed;
+    private volatile bool _shutdownRequested;
 
     public async Task StartAsync(
         ClientServiceItem service,
@@ -43,6 +44,11 @@ public sealed class LauncherProcessService : IDisposable
         CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_shutdownRequested)
+        {
+            throw new InvalidOperationException("کلاینت در حال خروج است و اجرای لانچر جدید مجاز نیست.");
+        }
+
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(apiClient);
         ArgumentNullException.ThrowIfNull(identity);
@@ -98,6 +104,10 @@ public sealed class LauncherProcessService : IDisposable
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_shutdownRequested)
+            {
+                throw new InvalidOperationException("کلاینت در حال خروج است و اجرای لانچر جدید مجاز نیست.");
+            }
 
             if (_runningTrees.TryGetValue(service.ServiceId, out var tracked))
             {
@@ -136,6 +146,11 @@ public sealed class LauncherProcessService : IDisposable
             {
                 await apiClient.StartSessionAsync(identity, service.ServiceId, sessionId, cancellationToken);
                 ObjectDisposedException.ThrowIf(_disposed, this);
+                if (_shutdownRequested)
+                {
+                    throw new InvalidOperationException("کلاینت در حال خروج است و اجرای لانچر جدید مجاز نیست.");
+                }
+
                 startedTree = WindowsProcessTree.Start(executablePath);
                 _runningTrees[service.ServiceId] = startedTree;
                 _runningSessionIds[service.ServiceId] = sessionId;
@@ -344,6 +359,8 @@ public sealed class LauncherProcessService : IDisposable
             // The server lease expires automatically if release cannot be delivered.
         }
     }
+
+    public void PreventNewLaunches() => _shutdownRequested = true;
 
     public async Task<bool> StopAllAsync(CancellationToken cancellationToken = default)
     {
