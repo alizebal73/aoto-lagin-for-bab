@@ -154,9 +154,9 @@ public sealed class LauncherProcessService : IDisposable
             {
                 if (started is not null)
                 {
-                    if (_runningProcesses.TryRemove(service.ServiceId, out var tracked))
+                    if (_runningProcesses.TryRemove(service.ServiceId, out var trackedProcess))
                     {
-                        tracked.Dispose();
+                        trackedProcess.Dispose();
                     }
                     else
                     {

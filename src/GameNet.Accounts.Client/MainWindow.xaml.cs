@@ -108,7 +108,10 @@ public partial class MainWindow : Window
         }
         catch (ClientApiException exception)
         {
-            SetDisconnected(exception.Message);
+            var stopped = await _launcherProcessService.StopAllAsync();
+            SetDisconnected(stopped
+                ? exception.Message + " لانچرهای مدیریت‌شده بسته شدند."
+                : exception.Message + " یک لانچر بسته نشد؛ آن را دستی ببند.");
         }
         catch (HttpRequestException)
         {
@@ -156,7 +159,10 @@ public partial class MainWindow : Window
         }
         catch (HttpRequestException)
         {
-            SetDisconnected("ارتباط امن با سرور مدیر قطع شده است؛ اجرای لانچر جدید متوقف است.");
+            var stopped = await _launcherProcessService.StopAllAsync();
+            SetDisconnected(stopped
+                ? "ارتباط امن با سرور مدیر قطع شده است؛ لانچرهای مدیریت‌شده برای ایمنی بسته شدند."
+                : "ارتباط امن قطع شده و ویندوز اجازه بستن یکی از لانچرها را نداد؛ آن را دستی ببند.");
         }
         catch (CryptographicException)
         {
@@ -169,6 +175,34 @@ public partial class MainWindow : Window
         finally
         {
             _heartbeatInProgress = false;
+        }
+    }
+
+    private async Task RenewActiveSessionsAsync()
+    {
+        if (_apiClient is null || _identity is null)
+        {
+            return;
+        }
+
+        var activeSessions = _launcherProcessService.GetActiveSessions();
+        if (activeSessions.Count == 0)
+        {
+            return;
+        }
+
+        var heartbeat = await _apiClient.HeartbeatSessionsAsync(
+            _identity,
+            activeSessions.Select(item => item.SessionId).ToArray());
+
+        var renewed = heartbeat.RenewedSessionIds.ToHashSet();
+        foreach (var session in activeSessions.Where(item => !renewed.Contains(item.SessionId)))
+        {
+            if (!await _launcherProcessService.StopAsync(session.ServiceId))
+            {
+                throw new InvalidOperationException(
+                    $"مجوز نشست {session.ServiceId} دیگر معتبر نیست، اما ویندوز اجازه بستن لانچر را نداد؛ آن را دستی ببند.");
+            }
         }
     }
 
