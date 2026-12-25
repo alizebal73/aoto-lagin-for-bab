@@ -100,6 +100,12 @@ public static class AssignmentEndpoints
         }
 
         var validationError = ValidateService(request.ServiceId);
+        if (request.MaxConcurrentSessions is < 1 or > ClientSessionManager.MaximumAllowedConcurrentSessions)
+        {
+            return Results.BadRequest(new ApiError(
+                "session_limit_invalid",
+                $"تعداد نشست‌های هم‌زمان باید بین ۱ تا {ClientSessionManager.MaximumAllowedConcurrentSessions} باشد."));
+        }
         if (validationError is not null)
         {
             return validationError;
@@ -162,7 +168,7 @@ public static class AssignmentEndpoints
                 DeviceId = device.Id,
                 ServiceId = request.ServiceId,
                 AccountId = account.Id,
-                MaxConcurrentSessions = 1,
+                MaxConcurrentSessions = request.MaxConcurrentSessions,
                 IsEnabled = true,
                 CreatedAtUtc = DateTimeOffset.UtcNow,
                 UpdatedAtUtc = DateTimeOffset.UtcNow
@@ -172,7 +178,7 @@ public static class AssignmentEndpoints
         else
         {
             assignment.AccountId = account.Id;
-            assignment.MaxConcurrentSessions = 1;
+            assignment.MaxConcurrentSessions = request.MaxConcurrentSessions;
             assignment.IsEnabled = true;
             assignment.UpdatedAtUtc = DateTimeOffset.UtcNow;
         }
@@ -227,6 +233,13 @@ public static class AssignmentEndpoints
             return Results.NotFound(new ApiError("assignment_not_found", "تخصیص پیدا نشد."));
         }
 
+        if (request.MaxConcurrentSessions is < 1 or > ClientSessionManager.MaximumAllowedConcurrentSessions)
+        {
+            return Results.BadRequest(new ApiError(
+                "session_limit_invalid",
+                $"تعداد نشست‌های هم‌زمان باید بین ۱ تا {ClientSessionManager.MaximumAllowedConcurrentSessions} باشد."));
+        }
+
         var account = await db.Accounts.SingleOrDefaultAsync(
             item => item.Id == request.AccountId && item.IsEnabled,
             cancellationToken);
@@ -251,7 +264,7 @@ public static class AssignmentEndpoints
         }
 
         assignment.AccountId = account.Id;
-        assignment.MaxConcurrentSessions = 1;
+        assignment.MaxConcurrentSessions = request.MaxConcurrentSessions;
         assignment.UpdatedAtUtc = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
 
@@ -356,7 +369,8 @@ public static class AssignmentEndpoints
             account.DisplayName,
             assignment.ServiceId,
             assignment.IsEnabled,
-            assignment.UpdatedAtUtc);
+            assignment.UpdatedAtUtc,
+            assignment.MaxConcurrentSessions);
 
     private static IResult DatabaseNotConfigured() =>
         Results.Json(

@@ -55,6 +55,7 @@ if (!string.IsNullOrWhiteSpace(connectionString))
 
 builder.Services.AddSingleton<VaultSessionManager>();
 builder.Services.AddSingleton<CredentialGrantManager>();
+builder.Services.AddSingleton<ClientSessionManager>();
 builder.Services.AddSingleton<DeviceRequestAuthenticator>();
 builder.Services.AddHostedService<VaultIdleLockService>();
 builder.Services.AddRateLimiter(options =>
@@ -152,6 +153,7 @@ app.MapDeviceEndpoints();
 app.MapAssignmentEndpoints();
 app.MapClientEndpoints();
 app.MapCredentialGrantEndpoints();
+app.MapClientSessionEndpoints();
 app.MapLauncherProfileEndpoints();
 app.MapAuditEndpoints();
 app.MapBackupEndpoints();

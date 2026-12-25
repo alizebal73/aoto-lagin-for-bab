@@ -37,10 +37,12 @@ public sealed record DeviceListResponse(
 public sealed record AssignmentCreateRequest(
     Guid DeviceId,
     string ServiceId,
-    Guid AccountId);
+    Guid AccountId,
+    int MaxConcurrentSessions = 1);
 
 public sealed record AssignmentUpdateRequest(
-    Guid AccountId);
+    Guid AccountId,
+    int MaxConcurrentSessions = 1);
 
 public sealed record AccountAssignmentSummary(
     Guid Id,
@@ -51,7 +53,8 @@ public sealed record AccountAssignmentSummary(
     string AccountDisplayName,
     string ServiceId,
     bool IsEnabled,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    int MaxConcurrentSessions);
 
 public sealed record AssignmentListResponse(
     IReadOnlyList<AccountAssignmentSummary> Assignments);

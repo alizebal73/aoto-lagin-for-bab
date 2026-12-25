@@ -121,6 +121,7 @@ public partial class AssignmentsWindow : Window
         DeviceCombo.SelectedValue = selected.DeviceId;
         ServiceCombo.SelectedValue = selected.ServiceId;
         AccountCombo.SelectedValue = selected.AccountId;
+        MaxSessionsBox.Text = selected.MaxConcurrentSessions.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private async void Save_Click(object sender, RoutedEventArgs e)
@@ -133,13 +134,21 @@ public partial class AssignmentsWindow : Window
             return;
         }
 
+        if (!int.TryParse(MaxSessionsBox.Text.Trim(), out var maxSessions)
+            || maxSessions is < 1 or > 16)
+        {
+            // Validate again on the server; this is only an immediate UI message.
+            StatusText.Text = "حد نشست هم‌زمان باید عددی بین ۱ تا ۱۶ باشد.";
+            return;
+        }
+
         try
         {
             using var request = new HttpRequestMessage(
                 HttpMethod.Post,
                 $"{ServerBaseUrl}/api/v1/admin/assignments/")
             {
-                Content = JsonContent.Create(new AssignmentCreateRequest(deviceId, serviceId, accountId))
+                Content = JsonContent.Create(new AssignmentCreateRequest(deviceId, serviceId, accountId, maxSessions))
             };
             AddAdminToken(request);
 

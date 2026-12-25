@@ -12,12 +12,24 @@ public sealed class LauncherProcessService : IDisposable
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _serviceLocks =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Guid> _runningSessionIds =
+        new(StringComparer.OrdinalIgnoreCase);
+    private ClientApiClient? _apiClient;
+    private ClientDeviceIdentity? _identity;
     private bool _disposed;
 
-    public async Task StartAsync(ClientServiceItem service, CancellationToken cancellationToken = default)
+    public async Task StartAsync(
+        ClientServiceItem service,
+        ClientApiClient apiClient,
+        ClientDeviceIdentity identity,
+        CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(service);
+        ArgumentNullException.ThrowIfNull(apiClient);
+        ArgumentNullException.ThrowIfNull(identity);
+        _apiClient = apiClient;
+        _identity = identity;
 
         if (!AccountServiceCatalog.GetClientLaunchers().Any(item => item.Id == service.ServiceId))
         {
@@ -104,22 +116,58 @@ public sealed class LauncherProcessService : IDisposable
                 CreateNoWindow = false
             };
 
-            // No username, password, OTP, clipboard or command-line credential is used.
-            var started = Process.Start(startInfo)
-                ?? throw new InvalidOperationException($"اجرای {service.DisplayName} توسط ویندوز آغاز نشد.");
+            // Reserve the server-side account/session slot before starting the process.
+            // If Process.Start fails, release the lease immediately.
+            var sessionId = Guid.NewGuid();
+            await apiClient.StartSessionAsync(identity, service.ServiceId, sessionId, cancellationToken);
 
-            started.EnableRaisingEvents = true;
-            _runningProcesses[service.ServiceId] = started;
-
-            started.Exited += (_, _) =>
+            Process? started = null;
+            try
             {
-                if (_runningProcesses.TryGetValue(service.ServiceId, out var current)
-                    && ReferenceEquals(current, started)
-                    && _runningProcesses.TryRemove(service.ServiceId, out var removed))
+                // No username, password, OTP, clipboard or command-line credential is used.
+                started = Process.Start(startInfo)
+                    ?? throw new InvalidOperationException($"اجرای {service.DisplayName} توسط ویندوز آغاز نشد.");
+
+                started.EnableRaisingEvents = true;
+                _runningProcesses[service.ServiceId] = started;
+                _runningSessionIds[service.ServiceId] = sessionId;
+
+                void HandleProcessExit()
                 {
-                    removed.Dispose();
+                    if (_runningProcesses.TryGetValue(service.ServiceId, out var current)
+                        && ReferenceEquals(current, started)
+                        && _runningProcesses.TryRemove(service.ServiceId, out var removed))
+                    {
+                        _runningSessionIds.TryRemove(service.ServiceId, out _);
+                        removed.Dispose();
+                        _ = ReleaseRemoteSessionAsync(apiClient, identity, sessionId);
+                    }
                 }
-            };
+
+                started.Exited += (_, _) => HandleProcessExit();
+                if (started.HasExited)
+                {
+                    HandleProcessExit();
+                }
+            }
+            catch
+            {
+                if (started is not null)
+                {
+                    if (_runningProcesses.TryRemove(service.ServiceId, out var tracked))
+                    {
+                        tracked.Dispose();
+                    }
+                    else
+                    {
+                        started.Dispose();
+                    }
+                }
+
+                _runningSessionIds.TryRemove(service.ServiceId, out _);
+                await ReleaseRemoteSessionAsync(apiClient, identity, sessionId, cancellationToken);
+                throw;
+            }
         }
         finally
         {
@@ -139,6 +187,7 @@ public sealed class LauncherProcessService : IDisposable
         {
             if (!_runningProcesses.TryRemove(serviceId, out var process))
             {
+                await ReleaseSessionIfPresentAsync(serviceId, cancellationToken);
                 return true;
             }
 
@@ -216,12 +265,47 @@ public sealed class LauncherProcessService : IDisposable
                 if (!keepTracking)
                 {
                     process.Dispose();
+                    await ReleaseSessionIfPresentAsync(serviceId, cancellationToken);
                 }
             }
         }
         finally
         {
             serviceLock.Release();
+        }
+    }
+
+    public IReadOnlyList<ClientSessionReference> GetActiveSessions() =>
+        _runningSessionIds
+            .Select(item => new ClientSessionReference(item.Key, item.Value))
+            .ToArray();
+
+    private async Task ReleaseSessionIfPresentAsync(string serviceId, CancellationToken cancellationToken)
+    {
+        if (_runningSessionIds.TryRemove(serviceId, out var sessionId))
+        {
+            await ReleaseRemoteSessionAsync(_apiClient, _identity, sessionId, cancellationToken);
+        }
+    }
+
+    private static async Task ReleaseRemoteSessionAsync(
+        ClientApiClient? apiClient,
+        ClientDeviceIdentity? identity,
+        Guid sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        if (apiClient is null || identity is null || sessionId == Guid.Empty)
+        {
+            return;
+        }
+
+        try
+        {
+            await apiClient.EndSessionAsync(identity, sessionId, cancellationToken);
+        }
+        catch
+        {
+            // The server lease expires automatically if release cannot be delivered.
         }
     }
 

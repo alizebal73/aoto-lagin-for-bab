@@ -196,6 +196,147 @@ public sealed class ClientApiClient : IDisposable
         }
     }
 
+    public Task<ClientSessionStartResponse> StartSessionAsync(
+        ClientDeviceIdentity identity,
+        string serviceId,
+        Guid sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(serviceId) || sessionId == Guid.Empty)
+        {
+            throw new ArgumentException("Session or service ID is invalid.");
+        }
+
+        return SendSignedJsonAsync<ClientSessionStartRequest, ClientSessionStartResponse>(
+            identity,
+            HttpMethod.Post,
+            "api/v1/client/me/sessions/",
+            new ClientSessionStartRequest(sessionId, serviceId),
+            cancellationToken);
+    }
+
+    public Task<ClientSessionHeartbeatResponse> HeartbeatSessionsAsync(
+        ClientDeviceIdentity identity,
+        IReadOnlyList<Guid> sessionIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sessionIds);
+        if (sessionIds.Count > 16 || sessionIds.Any(id => id == Guid.Empty)
+            || sessionIds.Distinct().Count() != sessionIds.Count)
+        {
+            throw new ArgumentException("Active session list is invalid.", nameof(sessionIds));
+        }
+
+        return SendSignedJsonAsync<ClientSessionHeartbeatRequest, ClientSessionHeartbeatResponse>(
+            identity,
+            HttpMethod.Post,
+            "api/v1/client/me/sessions/heartbeat",
+            new ClientSessionHeartbeatRequest(sessionIds),
+            cancellationToken);
+    }
+
+    public Task EndSessionAsync(
+        ClientDeviceIdentity identity,
+        Guid sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        if (sessionId == Guid.Empty)
+        {
+            throw new ArgumentException("Session ID is invalid.", nameof(sessionId));
+        }
+
+        var relativePath = "api/v1/client/me/sessions/" + sessionId.ToString("D");
+        return SendSignedNoContentAsync(identity, HttpMethod.Delete, relativePath, cancellationToken);
+    }
+
+    private async Task<TResponse> SendSignedJsonAsync<TRequest, TResponse>(
+        ClientDeviceIdentity identity,
+        HttpMethod method,
+        string relativePath,
+        TRequest body,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        var absoluteUri = new Uri(_httpClient.BaseAddress!, relativePath);
+        var requestPath = absoluteUri.AbsolutePath + absoluteUri.Query;
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+        var nonceBytes = RandomNumberGenerator.GetBytes(16);
+        var nonce = Convert.ToBase64String(nonceBytes);
+        var canonical = Encoding.UTF8.GetBytes($"{method.Method.ToUpperInvariant()}\n{requestPath}\n{timestamp}\n{nonce}");
+        byte[]? signature = null;
+
+        try
+        {
+            signature = identity.Sign(canonical);
+            using var request = new HttpRequestMessage(method, relativePath)
+            {
+                Content = JsonContent.Create(body)
+            };
+            AddDeviceSignatureHeaders(request, identity, timestamp, nonce, signature);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw await CreateApiExceptionAsync(response, cancellationToken);
+            }
+
+            return await response.Content.ReadFromJsonAsync<TResponse>(cancellationToken: cancellationToken)
+                ?? throw new InvalidDataException("Server returned an empty session response.");
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(nonceBytes);
+            CryptographicOperations.ZeroMemory(canonical);
+            if (signature is not null) CryptographicOperations.ZeroMemory(signature);
+        }
+    }
+
+    private async Task SendSignedNoContentAsync(
+        ClientDeviceIdentity identity,
+        HttpMethod method,
+        string relativePath,
+        CancellationToken cancellationToken)
+    {
+        var absoluteUri = new Uri(_httpClient.BaseAddress!, relativePath);
+        var requestPath = absoluteUri.AbsolutePath + absoluteUri.Query;
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+        var nonceBytes = RandomNumberGenerator.GetBytes(16);
+        var nonce = Convert.ToBase64String(nonceBytes);
+        var canonical = Encoding.UTF8.GetBytes($"{method.Method.ToUpperInvariant()}\n{requestPath}\n{timestamp}\n{nonce}");
+        byte[]? signature = null;
+
+        try
+        {
+            signature = identity.Sign(canonical);
+            using var request = new HttpRequestMessage(method, relativePath);
+            AddDeviceSignatureHeaders(request, identity, timestamp, nonce, signature);
+            using var response = await _httpClient.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw await CreateApiExceptionAsync(response, cancellationToken);
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(nonceBytes);
+            CryptographicOperations.ZeroMemory(canonical);
+            if (signature is not null) CryptographicOperations.ZeroMemory(signature);
+        }
+    }
+
+    private static void AddDeviceSignatureHeaders(
+        HttpRequestMessage request,
+        ClientDeviceIdentity identity,
+        string timestamp,
+        string nonce,
+        byte[] signature)
+    {
+        request.Headers.TryAddWithoutValidation("X-GameNet-Device-Id", identity.DeviceId.ToString("D"));
+        request.Headers.TryAddWithoutValidation("X-GameNet-Timestamp", timestamp);
+        request.Headers.TryAddWithoutValidation("X-GameNet-Nonce", nonce);
+        request.Headers.TryAddWithoutValidation("X-GameNet-Signature", Convert.ToBase64String(signature));
+    }
+
     private static async Task<ClientApiException> CreateApiExceptionAsync(
         HttpResponseMessage response,
         CancellationToken cancellationToken)

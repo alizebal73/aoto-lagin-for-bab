@@ -20,15 +20,15 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Closed += (_, _) =>
-        {
-            _heartbeatTimer.Stop();
-            _launcherProcessService.Dispose();
-        };
         _heartbeatTimer.Tick += HeartbeatTimer_Tick;
         Loaded += async (_, _) => await InitializeClientAsync();
-        Closed += (_, _) =>
+        Closed += async (_, _) =>
         {
+            _heartbeatTimer.Stop();
+            // Stop managed launchers and release their server-side session leases
+            // before disposing the signed API identity.
+            await _launcherProcessService.StopAllAsync();
+            _launcherProcessService.Dispose();
             _identity?.Dispose();
             _apiClient?.Dispose();
         };
@@ -134,8 +134,9 @@ public partial class MainWindow : Window
         _heartbeatInProgress = true;
         try
         {
-            // A signed service-list refresh doubles as a heartbeat and revalidates current allocations.
+            // A signed service-list refresh revalidates assignments; active process leases are renewed separately.
             await LoadAssignedServicesAsync();
+            await RenewActiveSessionsAsync();
         }
         catch (ClientApiException exception) when (exception.Code == "device_reenrollment_required")
         {
@@ -278,7 +279,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            await _launcherProcessService.StartAsync(service);
+            await _launcherProcessService.StartAsync(service, _apiClient, _identity);
         }
         catch (ClientApiException exception) when (exception.Code == "device_reenrollment_required")
         {
