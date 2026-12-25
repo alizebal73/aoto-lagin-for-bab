@@ -127,6 +127,8 @@ public partial class MainWindow : Window
             await ReenrollAfterManagerResetAsync();
         }
         catch (ClientApiException exception) { SetDisconnected(exception.Message); }
+        catch (TaskCanceledException) { SetDisconnected("زمان پاسخ سرور تمام شد؛ ارتباط امن را دوباره بررسی کن."); }
+        catch (System.Text.Json.JsonException) { SetDisconnected("پاسخ سرور قابل خواندن نبود؛ تا دریافت پاسخ معتبر اتصال قطع می‌ماند."); }
         catch (HttpRequestException) { SetDisconnected("ارتباط امن با سرور برقرار نشد. سرور، شبکه داخلی و گواهی TLS را بررسی کن."); }
         catch (CryptographicException) { SetDisconnected("هویت رمزنگاری‌شده این کامپیوتر قابل بازکردن نیست. از مدیر بخواه دستگاه را دوباره ثبت کند."); }
         catch (IOException) { SetDisconnected("فایل هویت محلی کامپیوتر قابل خواندن نیست."); }
@@ -181,6 +183,14 @@ public partial class MainWindow : Window
         catch (HttpRequestException)
         {
             SetDisconnected("ارتباط امن با سرور برقرار نشد. ثبت مجدد کامل نشد.");
+        }
+        catch (TaskCanceledException)
+        {
+            SetDisconnected("زمان پاسخ سرور تمام شد؛ ثبت مجدد کامل نشد.");
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            SetDisconnected("پاسخ سرور برای ثبت مجدد معتبر نبود.");
         }
         catch (CryptographicException)
         {
@@ -413,7 +423,9 @@ public partial class MainWindow : Window
             exception is InvalidOperationException
                 or FileNotFoundException
                 or System.ComponentModel.Win32Exception
-                or IOException)
+                or IOException
+                or TaskCanceledException
+                or System.Text.Json.JsonException)
         {
             MessageBox.Show(
                 exception.Message,

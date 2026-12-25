@@ -350,7 +350,22 @@ public sealed class ClientApiClient : IDisposable
         HttpResponseMessage response,
         CancellationToken cancellationToken)
     {
-        var error = await response.Content.ReadFromJsonAsync<ApiError>(cancellationToken: cancellationToken);
+        ApiError? error = null;
+        try
+        {
+            error = await response.Content.ReadFromJsonAsync<ApiError>(
+                cancellationToken: cancellationToken);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // Proxies, server crashes, or non-JSON error pages must not turn a
+            // normal API failure into an unhandled UI exception.
+        }
+        catch (NotSupportedException)
+        {
+            // Treat an unsupported error payload as a generic HTTP API failure.
+        }
+
         return new ClientApiException(
             (int)response.StatusCode,
             error?.Code ?? "client_api_error",
