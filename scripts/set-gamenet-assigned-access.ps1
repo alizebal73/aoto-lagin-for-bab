@@ -18,6 +18,12 @@ $systemSid = "S-1-5-18"
 $backupPath = Join-Path $StateRoot "assigned-access-backup.json"
 $xmlStatePath = Join-Path $StateRoot "assigned-access.xml"
 $resultPath = Join-Path $StateRoot "last-operation.json"
+$expectedStateRoot = [System.IO.Path]::GetFullPath((Join-Path $env:ProgramData "GameNet\Kiosk"))
+$resolvedStateRoot = [System.IO.Path]::GetFullPath($StateRoot)
+if (-not [string]::Equals($expectedStateRoot, $resolvedStateRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "StateRoot must be the protected ProgramData\GameNet\Kiosk directory."
+}
+$activeMarkerPath = Join-Path $StateRoot "assigned-access-active.flag"
 $activeMarkerPath = Join-Path $StateRoot "assigned-access-active.flag"
 $expectedStateRoot = [System.IO.Path]::GetFullPath((Join-Path $env:ProgramData "GameNet\Kiosk"))
 $resolvedStateRoot = [System.IO.Path]::GetFullPath($StateRoot)
@@ -118,8 +124,8 @@ function Read-AndValidateConfiguration {
         $reader.Dispose()
     }
 
-    if ($xml.DocumentElement.LocalName -ne "AssignedAccessConfiguration"
-        -or $xml.DocumentElement.NamespaceURI -ne "http://schemas.microsoft.com/AssignedAccess/2017/config") {
+    if ($xml.DocumentElement.LocalName -ne "AssignedAccessConfiguration" -or
+        $xml.DocumentElement.NamespaceURI -ne "http://schemas.microsoft.com/AssignedAccess/2017/config") {
         throw "The XML root is not a valid AssignedAccessConfiguration document."
     }
 
