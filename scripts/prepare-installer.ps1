@@ -9,7 +9,7 @@ foreach($relative in @("Server\GameNet.Accounts.Server.exe","Admin\GameNet.Accou
  if(-not(Test-Path -LiteralPath (Join-Path $publish $relative) -PathType Leaf)){throw "Publish output missing: $relative"}
 }
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
-function Get-VerifiedDownload([string]$Url,[string]$Destination,[int]$MaximumSeconds = 900) {
+function Get-VerifiedDownload([string]$Url,[string]$Destination,[int]$MaximumSeconds = 900,[int]$MinimumBytes = 1024) {
     $curl = Get-Command curl.exe -ErrorAction Stop
     for ($attempt = 1; $attempt -le 3; $attempt++) {
         try {
@@ -26,7 +26,7 @@ function Get-VerifiedDownload([string]$Url,[string]$Destination,[int]$MaximumSec
             if (-not (Test-Path -LiteralPath $Destination -PathType Leaf)) {
                 throw "Downloaded file was not created."
             }
-            if ((Get-Item -LiteralPath $Destination).Length -lt 1024) {
+            if ((Get-Item -LiteralPath $Destination).Length -lt $MinimumBytes) {
                 throw "Downloaded file is unexpectedly small."
             }
 
@@ -52,7 +52,7 @@ $pgPath=Join-Path $deps $pgName
 $pgUrl="https://get.enterprisedb.com/postgresql/"+$pgName
 if(-not(Test-Path -LiteralPath $pgPath -PathType Leaf)){Get-VerifiedDownload $pgUrl $pgPath}
 $pgChecksumDownload=Join-Path $deps ($pgName+".official-checksum.txt")
-Get-VerifiedDownload ($pgUrl+".sha256") $pgChecksumDownload 60
+Get-VerifiedDownload ($pgUrl+".sha256") $pgChecksumDownload 60 1
 $sumText=Get-Content -LiteralPath $pgChecksumDownload -Raw
 $m=[regex]::Match([string]$sumText,"(?i)\b[0-9a-f]{64}\b")
 if(-not $m.Success){throw "Could not read the official PostgreSQL checksum."}
