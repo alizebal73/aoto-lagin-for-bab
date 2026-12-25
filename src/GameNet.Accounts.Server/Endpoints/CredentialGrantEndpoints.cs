@@ -364,6 +364,13 @@ public static class CredentialGrantEndpoints
             title: "اطلاعات رمزگذاری‌شده معتبر نیست یا آسیب دیده است.",
             statusCode: StatusCodes.Status500InternalServerError);
 
+    private static bool IsLoopback(HttpContext context)
+    {
+        var address = context.Connection.RemoteIpAddress;
+        return address is not null && (IPAddress.IsLoopback(address)
+            || (address.IsIPv4MappedToIPv6 && IPAddress.IsLoopback(address.MapToIPv4())));
+    }
+
     private static bool IsLocalManagerConnection(HttpContext context)
     {
         var remote = context.Connection.RemoteIpAddress;
