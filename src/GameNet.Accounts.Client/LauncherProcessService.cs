@@ -120,6 +120,15 @@ public sealed class LauncherProcessService : IDisposable
                 if (_runningTrees.TryRemove(service.ServiceId, out var exitedTree))
                 {
                     exitedTree.Dispose();
+
+                    // The process monitor may not yet have released the previous
+                    // lease when a customer immediately relaunches the same service.
+                    // Release it before asking the server for a new concurrency slot.
+                    if (_runningSessionIds.TryRemove(service.ServiceId, out var exitedSessionId))
+                    {
+                        await ReleaseRemoteSessionAsync(
+                            apiClient, identity, exitedSessionId, cancellationToken);
+                    }
                 }
             }
 
