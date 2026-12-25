@@ -249,6 +249,14 @@ public static class AccountEndpoints
             return Results.NotFound(new ApiError("account_not_found", "اکانت پیدا نشد."));
         }
 
+        var requestedServiceId = request.ServiceId.Trim().ToLowerInvariant();
+        if (!string.Equals(entity.ServiceId, requestedServiceId, StringComparison.OrdinalIgnoreCase))
+        {
+            return Results.Conflict(new ApiError(
+                "account_service_immutable",
+                "نوع سرویس اکانت پس از ایجاد قابل تغییر نیست؛ برای سرویس دیگر یک اکانت جدید بساز."));
+        }
+
         var mailboxError = await ValidateRecoveryMailboxAsync(
             db,
             request.Record.RecoveryMailboxAccountId,

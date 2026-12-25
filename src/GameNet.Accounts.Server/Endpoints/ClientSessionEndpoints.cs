@@ -164,7 +164,9 @@ public static class ClientSessionEndpoints
                 account => account.Id,
                 (assignment, account) => new { assignment, account })
             .Where(item => item.assignment.IsEnabled
-                && item.assignment.ServiceId == item.account.ServiceId)
+                && item.assignment.ServiceId == item.account.ServiceId
+                && db.LauncherProfiles.Any(profile =>
+                    profile.IsEnabled && profile.ServiceId == item.assignment.ServiceId))
             .Select(item => new ClientSessionAssignmentLimit(
                 item.assignment.DeviceId,
                 item.assignment.AccountId,

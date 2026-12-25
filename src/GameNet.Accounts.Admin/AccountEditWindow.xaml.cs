@@ -42,6 +42,7 @@ public partial class AccountEditWindow : Window
             Title = "ویرایش اکانت";
             HeadingText.Text = $"ویرایش اکانت: {existing.DisplayName}";
             ServiceCombo.SelectedValue = existing.ServiceId;
+            ServiceCombo.IsEnabled = false;
 
             if (record is not null)
             {
