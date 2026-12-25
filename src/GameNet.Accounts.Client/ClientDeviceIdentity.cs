@@ -4,6 +4,7 @@ namespace GameNet.Accounts.Client;
 
 public sealed class ClientDeviceIdentity : IDisposable
 {
+    private readonly object _sync = new();
     private readonly ECDsa _privateKey;
 
     internal ClientDeviceIdentity(Guid deviceId, string stationCode, ECDsa privateKey)
@@ -16,15 +17,24 @@ public sealed class ClientDeviceIdentity : IDisposable
     public Guid DeviceId { get; }
     public string StationCode { get; }
 
-    public byte[] Sign(ReadOnlySpan<byte> canonicalRequest) =>
-        _privateKey.SignData(
-            canonicalRequest,
-            HashAlgorithmName.SHA256,
-            DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+    public byte[] Sign(ReadOnlySpan<byte> canonicalRequest)
+    {
+        lock (_sync)
+        {
+            return _privateKey.SignData(
+                canonicalRequest,
+                HashAlgorithmName.SHA256,
+                DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        }
+    }
 
     public void Dispose()
     {
-        _privateKey.Dispose();
+        lock (_sync)
+        {
+            _privateKey.Dispose();
+        }
+
         GC.SuppressFinalize(this);
     }
 }

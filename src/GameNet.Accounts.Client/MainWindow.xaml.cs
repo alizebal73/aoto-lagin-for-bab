@@ -47,6 +47,13 @@ public partial class MainWindow : Window
         IsEnabled = false;
         try
         {
+            // Do not dispose the identity or HttpClient while an in-flight heartbeat
+            // may still be signing or sending a request with them.
+            while (_heartbeatInProgress)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(25));
+            }
+
             if (!await _launcherProcessService.StopAllAsync())
             {
                 IsEnabled = true;
@@ -116,6 +123,7 @@ public partial class MainWindow : Window
 
     private async Task ReenrollAfterManagerResetAsync()
     {
+        if (_closingInProgress) return;
         _heartbeatTimer.Stop();
         if (!await _launcherProcessService.StopAllAsync())
         {
@@ -172,7 +180,7 @@ public partial class MainWindow : Window
 
     private async void HeartbeatTimer_Tick(object? sender, EventArgs e)
     {
-        if (_heartbeatInProgress || _apiClient is null || _identity is null)
+        if (_heartbeatInProgress || _closingInProgress || _apiClient is null || _identity is null)
         {
             return;
         }
@@ -182,6 +190,7 @@ public partial class MainWindow : Window
         {
             // A signed service-list refresh revalidates assignments; active process leases are renewed separately.
             await LoadAssignedServicesAsync();
+            if (_closingInProgress) return;
             await RenewActiveSessionsAsync();
         }
         catch (ClientApiException exception) when (exception.Code == "device_reenrollment_required")
