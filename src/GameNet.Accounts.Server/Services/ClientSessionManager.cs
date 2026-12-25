@@ -223,3 +223,10 @@ public sealed record ClientSessionStartResult(
 {
     public static ClientSessionStartResult Invalid { get; } = new(false, false, 0, 0, null);
 }
+
+
+public sealed record ClientSessionAssignmentLimit(
+    Guid DeviceId,
+    Guid AccountId,
+    string ServiceId,
+    int MaxConcurrentSessions);
