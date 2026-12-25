@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Text.Json;
 using GameNet.Accounts.Contracts;
@@ -40,7 +41,7 @@ public static class CredentialGrantEndpoints
     {
         PreventCaching(context);
 
-        if (!IsLoopback(context))
+        if (!IsLocalManagerConnection(context))
         {
             return Results.NotFound();
         }
@@ -363,10 +364,39 @@ public static class CredentialGrantEndpoints
             title: "اطلاعات رمزگذاری‌شده معتبر نیست یا آسیب دیده است.",
             statusCode: StatusCodes.Status500InternalServerError);
 
-    private static bool IsLoopback(HttpContext context)
+    private static bool IsLocalManagerConnection(HttpContext context)
     {
-        var address = context.Connection.RemoteIpAddress;
-        return address is not null && (IPAddress.IsLoopback(address)
-            || (address.IsIPv4MappedToIPv6 && IPAddress.IsLoopback(address.MapToIPv4())));
+        var remote = context.Connection.RemoteIpAddress;
+        if (remote is null)
+        {
+            return false;
+        }
+
+        if (remote.IsIPv4MappedToIPv6)
+        {
+            remote = remote.MapToIPv4();
+        }
+
+        if (IPAddress.IsLoopback(remote))
+        {
+            return true;
+        }
+
+        // The Admin WPF app may connect to the server's own LAN address
+        // (e.g. https://192.168.0.9:5081), which is not reported as loopback.
+        // Accept only source addresses assigned to this server machine, never
+        // an arbitrary LAN client address.
+        try
+        {
+            return NetworkInterface.GetAllNetworkInterfaces()
+                .Where(item => item.OperationalStatus == OperationalStatus.Up)
+                .SelectMany(item => item.GetIPProperties().UnicastAddresses)
+                .Select(item => item.Address.IsIPv4MappedToIPv6 ? item.Address.MapToIPv4() : item.Address)
+                .Any(item => item.Equals(remote));
+        }
+        catch (NetworkInformationException)
+        {
+            return false;
+        }
     }
 }
