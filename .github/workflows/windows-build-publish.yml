@@ -67,7 +67,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: artifacts/dependencies
-          key: gamenet-installer-deps-${{ runner.os }}-postgresql-17.12-4-binaries-inno-7.1.1
+          key: gamenet-installer-deps-${{ runner.os }}-postgresql-17.12-4-binaries-vcredist-14.44-inno-7.1.1
 
       - name: Build one offline Setup.exe
         shell: pwsh

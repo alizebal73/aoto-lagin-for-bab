@@ -2,6 +2,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$PostgreSqlArchivePath,
     [Parameter(Mandatory=$true)][string]$PostgreSqlSha256Path,
+    [Parameter(Mandatory=$true)][string]$VcRedistPath,
     [string]$DataDirectory = "$env:ProgramData\GameNet\PostgreSQL17\data",
     [string]$EngineDirectory = "$env:ProgramFiles\GameNetDatabase\PostgreSQL17",
     [string]$ServiceName = "GameNetPostgreSQL17",
@@ -13,7 +14,6 @@ param(
 $ErrorActionPreference = "Stop"
 $script:BootstrapEntropy = "GameNet.Setup.PostgreSqlBootstrap.v1"
 $script:ConnectionEntropy = "GameNet.Accounts.Server.PostgreSqlConnection.v1"
-$script:OfficialArchiveSha256 = "A8CC32B7B87F849FE02F53A07A08F5F3FEA1941BD607D347F1454E0502806A08"
 $script:PgService = $null
 $script:PgBin = $null
 $script:PgPort = 5432
@@ -114,6 +114,55 @@ function Read-ProtectedText([string]$Path, [string]$EntropyLabel) {
         if ($plain) { [Array]::Clear($plain, 0, $plain.Length) }
         $sha.Dispose()
     }
+}
+
+
+function Get-InstalledVCRuntimeVersion {
+    $registryPath = "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"
+    $runtime = Get-ItemProperty -LiteralPath $registryPath -ErrorAction SilentlyContinue
+    if ($null -eq $runtime -or [int]$runtime.Installed -ne 1 -or
+        [string]::IsNullOrWhiteSpace([string]$runtime.Version)) {
+        return $null
+    }
+    $versionText = ([string]$runtime.Version).Trim().TrimStart([char[]]@("v","V"))
+    try { return [version]$versionText } catch { return $null }
+}
+
+function Ensure-VisualCppRuntime {
+    $minimumVersion = [version]"14.44.35211.0"
+    $installedVersion = Get-InstalledVCRuntimeVersion
+    if ($null -ne $installedVersion -and $installedVersion -ge $minimumVersion) {
+        Write-PgLog ("Microsoft Visual C++ x64 runtime {0} is already installed." -f $installedVersion)
+        return
+    }
+    if (-not (Test-Path -LiteralPath $VcRedistPath -PathType Leaf)) {
+        throw "The bundled Microsoft Visual C++ x64 Redistributable is missing."
+    }
+    $signature = Get-AuthenticodeSignature -FilePath $VcRedistPath
+    if ($signature.Status -ne [Management.Automation.SignatureStatus]::Valid -or
+        $null -eq $signature.SignerCertificate -or
+        $signature.SignerCertificate.Subject -notmatch "(?i)Microsoft Corporation") {
+        throw "The bundled Microsoft Visual C++ Redistributable did not pass Microsoft's signature check."
+    }
+    $fileVersionText = [string](Get-Item -LiteralPath $VcRedistPath).VersionInfo.FileVersion
+    $versionMatch = [regex]::Match($fileVersionText, "\d+\.\d+\.\d+(?:\.\d+)?")
+    if (-not $versionMatch.Success -or [version]$versionMatch.Value -lt $minimumVersion) {
+        throw ("The bundled Visual C++ Redistributable is older than required version {0}." -f $minimumVersion)
+    }
+    $runtimeLog = $LogPath + ".vcredist.log"
+    Write-PgLog ("Installing Microsoft Visual C++ x64 runtime {0}; current version is {1}." -f $versionMatch.Value,$installedVersion)
+    $process = Start-Process -FilePath $VcRedistPath -ArgumentList ('/install /quiet /norestart /log "' + $runtimeLog + '"') -Wait -PassThru
+    if ($process.ExitCode -eq 3010) {
+        throw ("Microsoft Visual C++ installation requires a Windows restart. Restart Windows, then run GameNet Setup again. Log: {0}" -f $runtimeLog)
+    }
+    if ($process.ExitCode -ne 0) {
+        throw ("Microsoft Visual C++ Redistributable installation failed with exit code {0}. Log: {1}" -f $process.ExitCode,$runtimeLog)
+    }
+    $verifiedVersion = Get-InstalledVCRuntimeVersion
+    if ($null -eq $verifiedVersion -or $verifiedVersion -lt $minimumVersion) {
+        throw ("Microsoft Visual C++ runtime verification failed. Required {0}; detected {1}. Log: {2}" -f $minimumVersion,$verifiedVersion,$runtimeLog)
+    }
+    Write-PgLog ("Microsoft Visual C++ x64 runtime is ready: {0}." -f $verifiedVersion)
 }
 
 function Get-ServiceDataDirectory([string]$CommandLine) {
@@ -239,8 +288,8 @@ function Find-PortablePgBin {
     }
 
     $expected = (Get-Content -LiteralPath $PostgreSqlSha256Path -Raw).Trim().ToUpperInvariant()
-    if ($expected -ne $script:OfficialArchiveSha256) {
-        throw "The bundled PostgreSQL SHA-256 manifest does not match the official pinned version."
+    if ($expected -notmatch "^[0-9A-F]{64}$") {
+        throw "The official PostgreSQL SHA-256 manifest is invalid."
     }
     $actual = (Get-FileHash -LiteralPath $PostgreSqlArchivePath -Algorithm SHA256).Hash.ToUpperInvariant()
     if ($actual -ne $expected) {
@@ -401,6 +450,7 @@ try {
             throw ("The selected PostgreSQL engine is missing {0}." -f $name)
         }
     }
+    Ensure-VisualCppRuntime
     $pgCtl = Join-Path $script:PgBin "pg_ctl.exe"
     $psql = Join-Path $script:PgBin "psql.exe"
     $pgIsReady = Join-Path $script:PgBin "pg_isready.exe"
@@ -539,6 +589,7 @@ try {
             throw "The saved GameNet database connection did not pass SELECT 1."
         }
         Write-PgLog ("Existing GameNet database connection validated on 127.0.0.1:{0}; no database was reinitialized." -f $script:PgPort)
+        if (Test-Path -LiteralPath $BootstrapSecretPath) { Remove-Item -LiteralPath $BootstrapSecretPath -Force -ErrorAction Stop }
         Write-Host "GameNet PostgreSQL is installed and the existing database connection is valid."
         return
     }

@@ -2,6 +2,7 @@
 param(
  [Parameter(Mandatory=$true)][string]$PostgreSqlArchivePath,
  [Parameter(Mandatory=$true)][string]$PostgreSqlSha256Path,
+ [Parameter(Mandatory=$true)][string]$VcRedistPath,
  [Parameter(Mandatory=$true)][string]$PublishRoot,
  [string]$InstallRoot="$env:ProgramFiles\GameNet",
  [string]$LanIpAddress="192.168.0.9"
@@ -35,7 +36,7 @@ function Install-Database([string]$ArchivePath, [string]$ChecksumPath) {
   throw "The dedicated PostgreSQL setup script is missing: $databaseSetupScript"
  }
  Write-SetupLog "Starting the dedicated portable PostgreSQL setup."
- & $databaseSetupScript -PostgreSqlArchivePath $ArchivePath -PostgreSqlSha256Path $ChecksumPath
+ & $databaseSetupScript -PostgreSqlArchivePath $ArchivePath -PostgreSqlSha256Path $ChecksumPath -VcRedistPath $VcRedistPath
  $connectionSecret=Join-Path $env:ProgramData "GameNet\Secrets\postgres.connection.dpapi"
  if(-not(Test-Path -LiteralPath $connectionSecret -PathType Leaf)){
   throw "PostgreSQL setup returned without creating the protected GameNet database connection."
@@ -64,6 +65,7 @@ if((Get-Item -LiteralPath $inspectorExe).Length -le 0){throw "Launcher Inspector
 Install-Database $PostgreSqlArchivePath $PostgreSqlSha256Path
 if (Test-Path -LiteralPath $PostgreSqlArchivePath) { Remove-Item -LiteralPath $PostgreSqlArchivePath -Force }
 if (Test-Path -LiteralPath $PostgreSqlSha256Path) { Remove-Item -LiteralPath $PostgreSqlSha256Path -Force }
+if (Test-Path -LiteralPath $VcRedistPath) { Remove-Item -LiteralPath $VcRedistPath -Force }
 $installer=Join-Path $PSScriptRoot "install.ps1";$tls=Join-Path $PSScriptRoot "setup-lan-certificate.ps1"
 if(-not(Test-Path -LiteralPath $installer)-or-not(Test-Path -LiteralPath $tls)){throw "An internal setup script is missing."}
 $serverExe=Join-Path $InstallRoot "Server\GameNet.Accounts.Server.exe"

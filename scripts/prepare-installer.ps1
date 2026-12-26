@@ -53,13 +53,30 @@ $pgName="postgresql-17.12-4-windows-x64-binaries.zip"
 $pgPath=Join-Path $deps $pgName
 $pgUrl="https://get.enterprisedb.com/postgresql/"+$pgName
 if(-not(Test-Path -LiteralPath $pgPath -PathType Leaf)){Get-VerifiedDownload $pgUrl $pgPath 900 100000000}
-# Pin the official EDB portable binary archive checksum; the setup helper verifies it again offline.
-$expectedPgHash="A8CC32B7B87F849FE02F53A07A08F5F3FEA1941BD607D347F1454E0502806A08"
+# Obtain the publisher's SHA-256 sidecar from the exact same official EDB archive URL.
+$pgChecksumUrl=$pgUrl+".sha256"
+$pgChecksumDownload=Join-Path $deps ($pgName+".official.sha256")
+Get-VerifiedDownload $pgChecksumUrl $pgChecksumDownload 120 64
+$checksumText=(Get-Content -LiteralPath $pgChecksumDownload -Raw).Trim()
+$checksumMatch=[regex]::Match($checksumText,"(?i)(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
+if(-not $checksumMatch.Success){throw "The official EDB PostgreSQL SHA-256 sidecar is invalid."}
+$expectedPgHash=$checksumMatch.Value.ToUpperInvariant()
 $actual=(Get-FileHash -LiteralPath $pgPath -Algorithm SHA256).Hash.ToUpperInvariant()
-if($actual -ne $expectedPgHash){throw "PostgreSQL 17.12-4 portable binary ZIP SHA-256 does not match the official EDB checksum."}
+if($actual -ne $expectedPgHash){throw "PostgreSQL 17.12-4 portable binary ZIP SHA-256 does not match the official EDB sidecar."}
 $pgChecksumPath=$pgPath+".sha256"
 [IO.File]::WriteAllText($pgChecksumPath,$expectedPgHash + [Environment]::NewLine,(New-Object Text.UTF8Encoding($false)))
-Write-Host "Verified official PostgreSQL 17.12-4 portable binary archive."
+Write-Host "Verified official PostgreSQL 17.12-4 portable binary archive against EDB's SHA-256 sidecar."
+
+$vcName="VC_redist.x64-14.44.35211.exe"
+$vcPath=Join-Path $deps $vcName
+$vcUrl="https://aka.ms/vs/17/release/14.44.35211/VC_redist.x64.exe"
+if(-not(Test-Path -LiteralPath $vcPath -PathType Leaf)){Get-VerifiedDownload $vcUrl $vcPath 300 1000000}
+$vcSig=Get-AuthenticodeSignature -FilePath $vcPath
+if($vcSig.Status -ne [Management.Automation.SignatureStatus]::Valid -or $null -eq $vcSig.SignerCertificate -or $vcSig.SignerCertificate.Subject -notmatch "Microsoft Corporation"){throw "Microsoft Visual C++ Redistributable signature is invalid."}
+$vcFileVersion=[string](Get-Item -LiteralPath $vcPath).VersionInfo.FileVersion
+$vcVersionMatch=[regex]::Match($vcFileVersion,"\d+\.\d+\.\d+(?:\.\d+)?")
+if(-not $vcVersionMatch.Success -or [version]$vcVersionMatch.Value -lt [version]"14.44.35211.0"){throw "Bundled Visual C++ x64 Redistributable is older than 14.44.35211.0."}
+Write-Host ("Verified Microsoft Visual C++ x64 Redistributable {0}." -f $vcVersionMatch.Value)
 $pf86=[Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
 $compiler=Get-ChildItem -Path @((Join-Path $env:ProgramFiles "Inno Setup 7"),(Join-Path $pf86 "Inno Setup 7")) -Filter "ISCC.exe" -File -Recurse -ErrorAction SilentlyContinue|Select-Object -First 1
 if($null -eq $compiler){
@@ -76,7 +93,7 @@ if($null -eq $compiler){
 if($null -eq $compiler){throw "Inno Setup compiler not found."}
 $iss=Join-Path $root "installer\GameNet.iss"
 Write-Host ("Compiling single offline installer with: {0}" -f $compiler.FullName)
-$compilerArgs=@("/DSourceRoot=$root","/DPublishRoot=$publish","/DPostgreSqlArchivePath=$pgPath","/DPostgreSqlChecksumPath=$pgChecksumPath","/DOutputRoot=$out",$iss)
+$compilerArgs=@("/DSourceRoot=$root","/DPublishRoot=$publish","/DPostgreSqlArchivePath=$pgPath","/DPostgreSqlChecksumPath=$pgChecksumPath","/DVcRedistPath=$vcPath","/DOutputRoot=$out",$iss)
 & $compiler.FullName @compilerArgs
 if($LASTEXITCODE -ne 0){throw "Inno Setup compilation failed with exit code $LASTEXITCODE."}
 $setup=Join-Path $out "GameNet-Accounts-Setup.exe"

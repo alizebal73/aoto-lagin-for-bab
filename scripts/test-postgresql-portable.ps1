@@ -3,9 +3,11 @@ $ErrorActionPreference = "Stop"
 $scriptRoot = Split-Path -Parent $PSScriptRoot
 $archive = Join-Path $scriptRoot "artifacts\dependencies\postgresql-17.12-4-windows-x64-binaries.zip"
 $checksum = $archive + ".sha256"
+$vcRedist = Join-Path $scriptRoot "artifacts\dependencies\VC_redist.x64-14.44.35211.exe"
 $setupScript = Join-Path $PSScriptRoot "setup-postgresql.ps1"
 if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) { throw "Portable PostgreSQL archive is missing: $archive" }
 if (-not (Test-Path -LiteralPath $setupScript -PathType Leaf)) { throw "PostgreSQL setup script is missing." }
+if (-not (Test-Path -LiteralPath $vcRedist -PathType Leaf)) { throw "Microsoft Visual C++ x64 Redistributable is missing." }
 
 $testId = [Guid]::NewGuid().ToString("N")
 $testRoot = Join-Path $env:ProgramData ("GameNet-PostgreSQL-Integration-" + $testId)
@@ -48,6 +50,7 @@ try {
     $arguments = @{
         PostgreSqlArchivePath = $archive
         PostgreSqlSha256Path = $checksum
+        VcRedistPath = $vcRedist
         DataDirectory = $dataDirectory
         EngineDirectory = $engineDirectory
         ServiceName = $serviceName
