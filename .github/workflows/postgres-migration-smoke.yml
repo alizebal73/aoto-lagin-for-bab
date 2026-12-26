@@ -1,0 +1,49 @@
+name: PostgreSQL Migration Smoke Test
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: gamenet_test
+          POSTGRES_PASSWORD: gamenet_test_password
+          POSTGRES_DB: gamenet_accounts_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gamenet_test -d gamenet_accounts_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore server tests
+        run: dotnet restore tests/GameNet.Accounts.Server.Tests/GameNet.Accounts.Server.Tests.csproj
+
+      - name: Run server tests against PostgreSQL 17
+        run: dotnet test tests/GameNet.Accounts.Server.Tests/GameNet.Accounts.Server.Tests.csproj --configuration Release --no-restore
+        env:
+          GAMENET_TEST_DB: Host=localhost;Port=5432;Database=gamenet_accounts_test;Username=gamenet_test;Password=gamenet_test_password

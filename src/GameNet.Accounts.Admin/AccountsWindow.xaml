@@ -1,0 +1,69 @@
+<Window x:Class="GameNet.Accounts.Admin.AccountsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="مدیریت اکانت‌ها"
+        Width="1120" Height="720" MinWidth="920" MinHeight="600"
+        WindowStartupLocation="CenterOwner"
+        Background="#0E1420" Foreground="#F3F6FC"
+        FlowDirection="RightToLeft" FontFamily="Segoe UI">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,18">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="مدیریت حساب‌ها" FontSize="26" FontWeight="SemiBold"/>
+                <TextBlock Text="رمزها در جدول نمایش داده نمی‌شوند و تمام محتوای حساب در گاوصندوق رمزگذاری می‌شود."
+                           Foreground="#9AA8BC" Margin="0,6,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="افزودن حساب" Click="Add_Click" Background="#5268A8"/>
+                <Button x:Name="EditButton" Content="ویرایش" Click="Edit_Click" IsEnabled="False"/>
+                <Button x:Name="DisableButton" Content="غیرفعال‌کردن" Click="Disable_Click"
+                        IsEnabled="False" Background="#633F4A"/>
+                <Button Content="بستن" Click="Close_Click"/>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="SearchBox" Height="38" Padding="10"
+                     Background="#202B3D" Foreground="White" BorderThickness="0"
+                     VerticalContentAlignment="Center"
+                     KeyDown="SearchBox_KeyDown"/>
+            <Button Grid.Column="1" Content="جست‌وجو" Click="Search_Click" MinWidth="100"/>
+        </Grid>
+
+        <DataGrid x:Name="AccountsGrid" Grid.Row="2"
+                  AutoGenerateColumns="False" IsReadOnly="True"
+                  SelectionMode="Single" SelectionUnit="FullRow"
+                  CanUserAddRows="False" CanUserDeleteRows="False"
+                  Background="#171F2E" Foreground="#F3F6FC"
+                  RowBackground="#202B3D" AlternatingRowBackground="#1B2636"
+                  HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                  BorderThickness="0" SelectionChanged="AccountsGrid_SelectionChanged"
+                  MouseDoubleClick="AccountsGrid_DoubleClick">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="سرویس" Binding="{Binding ServiceId}" Width="150"/>
+                <DataGridTextColumn Header="نام اکانت" Binding="{Binding DisplayName}" Width="*"/>
+                <DataGridTextColumn Header="نام کاربری / ایمیل" Binding="{Binding UserName}" Width="*"/>
+                <DataGridCheckBoxColumn Header="ایمیل Guard" Binding="{Binding EmailMfaEnabled}" Width="110"/>
+                <DataGridTextColumn Header="آخرین ویرایش" Binding="{Binding UpdatedAtUtc, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Width="170"/>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock x:Name="StatusText" Grid.Row="3" Foreground="#9AA8BC"
+                   Margin="0,12,0,0" Text="در حال بارگذاری حساب‌ها..."/>
+    </Grid>
+</Window>

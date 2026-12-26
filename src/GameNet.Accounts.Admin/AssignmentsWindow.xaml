@@ -1,0 +1,92 @@
+<Window x:Class="GameNet.Accounts.Admin.AssignmentsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="تخصیص اکانت به کامپیوتر"
+        Width="1400" Height="760" MinWidth="1180" MinHeight="620"
+        WindowStartupLocation="CenterOwner"
+        Background="#0E1420" Foreground="#F3F6FC"
+        FlowDirection="RightToLeft" FontFamily="Segoe UI">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,18">
+            <TextBlock Text="تخصیص اکانت به کامپیوترها" FontSize="26" FontWeight="SemiBold"/>
+            <TextBlock Text="برای هر کیس و هر سرویس یک اکانت فعال تعیین کن. یک اکانت نمی‌تواند هم‌زمان به دو کیس تخصیص فعال داشته باشد."
+                       Foreground="#9AA8BC" Margin="0,6,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <Border Grid.Row="1" Background="#171F2E" CornerRadius="12" Padding="16" Margin="0,0,0,18">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.1*"/>
+                    <ColumnDefinition Width="1*"/>
+                    <ColumnDefinition Width="1.3*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                    <TextBlock Text="کامپیوتر" Foreground="#C5D0E0" Margin="0,0,0,6"/>
+                    <ComboBox x:Name="DeviceCombo" Height="40" Padding="7"
+                              DisplayMemberPath="StationCode" SelectedValuePath="Id"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Margin="8,0">
+                    <TextBlock Text="سرویس" Foreground="#C5D0E0" Margin="0,0,0,6"/>
+                    <ComboBox x:Name="ServiceCombo" Height="40" Padding="7"
+                              DisplayMemberPath="DisplayName" SelectedValuePath="Id"
+                              SelectionChanged="ServiceCombo_SelectionChanged"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Margin="8,0">
+                    <TextBlock Text="اکانت" Foreground="#C5D0E0" Margin="0,0,0,6"/>
+                    <ComboBox x:Name="AccountCombo" Height="40" Padding="7"
+                              DisplayMemberPath="DisplayName" SelectedValuePath="Id"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="3" Margin="8,0">
+                    <TextBlock Text="حداکثر نشست هم‌زمان" Foreground="#C5D0E0" Margin="0,0,0,6"/>
+                    <TextBox x:Name="MaxSessionsBox" Height="40" Width="76" Padding="8"
+                             Text="1" VerticalContentAlignment="Center"/>
+                </StackPanel>
+
+                <Button Grid.Column="4" Content="ذخیره تخصیص" Click="Save_Click"
+                        Background="#5268A8" VerticalAlignment="Bottom" Margin="8,0"/>
+                <Button Grid.Column="5" Content="لغو تخصیص" Click="Disable_Click"
+                        x:Name="DisableButton" IsEnabled="False"
+                        Background="#633F4A" VerticalAlignment="Bottom" Margin="8,0"/>
+                <Button Grid.Column="6" Content="اجازه ورود یک‌بار" Click="Grant_Click"
+                        x:Name="GrantButton" IsEnabled="False"
+                        Background="#476C62" VerticalAlignment="Bottom" Margin="8,0"/>
+            </Grid>
+        </Border>
+
+        <DataGrid x:Name="AssignmentsGrid" Grid.Row="2"
+                  AutoGenerateColumns="False" IsReadOnly="True"
+                  SelectionMode="Single" SelectionUnit="FullRow"
+                  CanUserAddRows="False" CanUserDeleteRows="False"
+                  Background="#171F2E" Foreground="#F3F6FC"
+                  RowBackground="#202B3D" AlternatingRowBackground="#1B2636"
+                  HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                  BorderThickness="0" SelectionChanged="AssignmentsGrid_SelectionChanged">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="شماره کیس" Binding="{Binding StationCode}" Width="120"/>
+                <DataGridTextColumn Header="نام کامپیوتر" Binding="{Binding DeviceDisplayName}" Width="*"/>
+                <DataGridTextColumn Header="سرویس" Binding="{Binding ServiceId}" Width="150"/>
+                <DataGridTextColumn Header="اکانت تخصیص‌یافته" Binding="{Binding AccountDisplayName}" Width="*"/>
+                <DataGridTextColumn Header="حد نشست" Binding="{Binding MaxConcurrentSessions}" Width="90"/>
+                <DataGridTextColumn Header="آخرین تغییر" Binding="{Binding UpdatedAtUtc, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Width="170"/>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <TextBlock x:Name="StatusText" Grid.Row="3" Foreground="#9AA8BC" Margin="0,12,0,0"
+                   Text="در حال بارگذاری..."/>
+    </Grid>
+</Window>
