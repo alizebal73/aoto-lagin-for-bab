@@ -37,9 +37,21 @@ function Assert-Administrator {
     }
 }
 
-function Set-PrivateDirectory([string]$Path) {
+function Set-PrivateDirectory([string]$Path, [string]$AdditionalIdentity = $null) {
     New-Item -ItemType Directory -Path $Path -Force | Out-Null
-    & icacls.exe $Path /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)" | Out-Null
+    $icaclsArguments = @(
+        $Path,
+        "/inheritance:r",
+        "/grant:r",
+        "*S-1-5-18:(OI)(CI)(F)",
+        "*S-1-5-32-544:(OI)(CI)(F)"
+    )
+    $systemIdentities = @("LocalSystem","SYSTEM","NT AUTHORITYSYSTEM")
+    if (-not [string]::IsNullOrWhiteSpace($AdditionalIdentity) -and
+        $systemIdentities -notcontains $AdditionalIdentity) {
+        $icaclsArguments += ("{0}:(OI)(CI)(F)" -f $AdditionalIdentity)
+    }
+    & icacls.exe @icaclsArguments | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "Could not restrict access to the GameNet PostgreSQL directory: $Path"
     }
@@ -320,7 +332,7 @@ function Find-PortablePgBin {
             $signature = Get-AuthenticodeSignature -FilePath $path
             if ($null -eq $signature.SignerCertificate -or
                 $signature.SignerCertificate.Subject -notmatch "(?i)EnterpriseDB" -or
-                $signature.Status -eq [Management.Automation.SignatureStatus]::HashMismatch) {
+                $signature.Status -ne [Management.Automation.SignatureStatus]::Valid) {
                 throw ("The PostgreSQL executable did not pass EnterpriseDB signature inspection: {0}" -f $name)
             }
         }
@@ -390,8 +402,15 @@ function Invoke-Psql([string]$Executable, [int]$Port, [string]$User, [string]$Pa
 
 function Wait-ForPostgreSql([string]$ServiceNameToStart, [string]$PgIsReady, [int]$Port) {
     $service = Get-Service -Name $ServiceNameToStart -ErrorAction Stop
+    $startError = $null
     if ($service.Status -ne "Running") {
-        Start-Service -Name $ServiceNameToStart -ErrorAction Stop
+        try {
+            Start-Service -Name $ServiceNameToStart -ErrorAction Stop
+        }
+        catch {
+            $startError = $_.Exception.Message
+            Write-PgLog ("Start-Service reported an error for '{0}': {1}" -f $ServiceNameToStart,$startError)
+        }
     }
     $ready = $false
     for ($attempt = 0; $attempt -lt 90; $attempt++) {
@@ -415,8 +434,22 @@ function Wait-ForPostgreSql([string]$ServiceNameToStart, [string]$PgIsReady, [in
                 $logTail = (Get-Content -LiteralPath $latest.FullName -Tail 30 -ErrorAction SilentlyContinue) -join " | "
             }
         }
-        throw ("PostgreSQL service '{0}' did not become ready on 127.0.0.1:{1}. PostgreSQL log: {2}" -f
-            $ServiceNameToStart, $Port, $logTail)
+        $serviceDetails = ""
+        $serviceRecord = Get-CimInstance -ClassName Win32_Service -Filter ("Name='{0}'" -f $ServiceNameToStart.Replace("'","''")) -ErrorAction SilentlyContinue
+        if ($null -ne $serviceRecord) {
+            $serviceDetails = ("State={0}; StartName={1}; ExitCode={2}; ServiceSpecificExitCode={3}; PathName={4}" -f
+                $serviceRecord.State,$serviceRecord.StartName,$serviceRecord.ExitCode,$serviceRecord.ServiceSpecificExitCode,$serviceRecord.PathName)
+        }
+        $eventTail = ""
+        try {
+            $events = @(Get-WinEvent -FilterHashtable @{LogName="Application"; StartTime=(Get-Date).AddMinutes(-10)} -ErrorAction SilentlyContinue |
+                Where-Object { $_.ProviderName -match "(?i)PostgreSQL" } |
+                Select-Object -First 5 -ExpandProperty Message)
+            $eventTail = ($events -join " | ")
+        }
+        catch {}
+        throw ("PostgreSQL service '{0}' did not become ready on 127.0.0.1:{1}. Start-Service error: {2}. Service: {3}. PostgreSQL log: {4}. Windows events: {5}" -f
+            $ServiceNameToStart, $Port, $startError, $serviceDetails, $logTail, $eventTail)
     }
 }
 
@@ -553,7 +586,11 @@ try {
     if ($configChanged) {
         [IO.File]::WriteAllText($configPath, $newConfigText, (New-Object Text.UTF8Encoding($false)))
     }
-    Set-PrivateDirectory (Join-Path $dataFull "log")
+    $postgresServiceIdentity = $null
+    if ($null -ne $script:PgService) {
+        $postgresServiceIdentity = [string]$script:PgService.StartName
+    }
+    Set-PrivateDirectory (Join-Path $dataFull "log") $postgresServiceIdentity
     if ($configChanged -and $null -ne $script:PgService) {
         $currentService = Get-Service -Name $ServiceName -ErrorAction Stop
         if ($currentService.Status -eq "Running") {

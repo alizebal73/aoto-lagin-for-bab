@@ -101,7 +101,7 @@ finally {
             if ($service.Status -ne "Stopped") { Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue }
             $pgCtl = Join-Path $engineDirectory "bin\pg_ctl.exe"
             if (Test-Path -LiteralPath $pgCtl) {
-                & $pgCtl unregister -N $serviceName -D $dataDirectory 2>&1 | Out-Null
+                & $pgCtl unregister -N $serviceName 2>&1 | Out-Null
             }
             & sc.exe delete $serviceName | Out-Null
         }
