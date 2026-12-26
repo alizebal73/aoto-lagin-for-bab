@@ -95,8 +95,8 @@ function Get-LocalKioskUser {
         }
 
         $localAdminName = [string]$member.Name
-        if ($localAdminName.Contains("\\")) {
-            $localAdminName = $localAdminName.Substring($localAdminName.LastIndexOf("\\") + 1)
+        if ($localAdminName.Contains("\")) {
+            $localAdminName = $localAdminName.Substring($localAdminName.LastIndexOf("\") + 1)
         }
         $localAdmin = Get-LocalUser -Name $localAdminName -ErrorAction SilentlyContinue
         if ($null -ne $localAdmin -and $localAdmin.Enabled) {
