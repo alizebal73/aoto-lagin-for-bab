@@ -53,12 +53,14 @@ Source: "{#SourceRoot}\scripts\setup-client.ps1"; DestDir: "{app}\_setup"; Flags
 Source: "{#SourceRoot}\scripts\new-gamenet-kiosk-user.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsClientRole
 Source: "{#SourceRoot}\scripts\new-assigned-access-config.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsClientRole
 Source: "{#SourceRoot}\scripts\set-gamenet-assigned-access.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsClientRole
+Source: "{#SourceRoot}\scripts\recover-gamenet-kiosk.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsClientRole
 Source: "{#SourceRoot}\scripts\setup-lan-certificate.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsServerRole
 Source: "{#SourceRoot}\scripts\stop-existing-service.ps1"; Flags: dontcopy
 Source: "{#PostgreSqlInstallerPath}"; DestDir: "{app}\_setup"; DestName: "postgresql-17.12-4-windows-x64.exe"; Flags: ignoreversion; Check: IsServerRole
 Source: "{#PostgreSqlChecksumPath}"; DestDir: "{app}\_setup"; DestName: "postgresql-17.12-4-windows-x64.exe.sha256"; Flags: ignoreversion; Check: IsServerRole
 [Icons]
 Name: "{group}\Launcher Inspector"; Filename: "{app}\LauncherInspector\GameNet.Accounts.LauncherInspector.exe"; Check: IsServerRole
+Name: "{group}\GameNet Kiosk Recovery (Administrator)"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoLogo -NoProfile -ExecutionPolicy Bypass -File ""{app}\_setup\recover-gamenet-kiosk.ps1"""; WorkingDir: "{app}\_setup"; Check: IsClientRole
 
 [UninstallDelete]
 Type: files; Name: "{app}\ServerConnection.txt"

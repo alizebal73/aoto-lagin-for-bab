@@ -1,13 +1,17 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("Apply", "Rollback")]
+    [ValidateSet("Apply", "Confirm", "Rollback")]
     [string]$Action,
     [string]$XmlPath,
     [string]$CustomerAccount,
     [switch]$ConfirmApply,
+    [switch]$ConfirmKioskTestPassed,
     [switch]$ValidateOnly,
     [switch]$RunAsSystem,
+    [switch]$AutoRollback,
+    [ValidateRange(5, 60)]
+    [int]$RecoveryTimeoutMinutes = 15,
     [string]$StateRoot = "$env:ProgramData\GameNet\Kiosk"
 )
 
@@ -18,13 +22,10 @@ $systemSid = "S-1-5-18"
 $backupPath = Join-Path $StateRoot "assigned-access-backup.json"
 $xmlStatePath = Join-Path $StateRoot "assigned-access.xml"
 $resultPath = Join-Path $StateRoot "last-operation.json"
-$expectedStateRoot = [System.IO.Path]::GetFullPath((Join-Path $env:ProgramData "GameNet\Kiosk"))
-$resolvedStateRoot = [System.IO.Path]::GetFullPath($StateRoot)
-if (-not [string]::Equals($expectedStateRoot, $resolvedStateRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "StateRoot must be the protected ProgramData\GameNet\Kiosk directory."
-}
 $activeMarkerPath = Join-Path $StateRoot "assigned-access-active.flag"
-$activeMarkerPath = Join-Path $StateRoot "assigned-access-active.flag"
+$confirmedPath = Join-Path $StateRoot "assigned-access-confirmed.flag"
+$recoveryLockPath = Join-Path $StateRoot "recovery.lock"
+$autoRollbackTaskName = "GameNet-AssignedAccess-AutoRollback"
 $expectedStateRoot = [System.IO.Path]::GetFullPath((Join-Path $env:ProgramData "GameNet\Kiosk"))
 $resolvedStateRoot = [System.IO.Path]::GetFullPath($StateRoot)
 if (-not [string]::Equals($expectedStateRoot, $resolvedStateRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -188,6 +189,48 @@ function Write-OperationResult {
         (New-Object System.Text.UTF8Encoding($false)))
 }
 
+
+function Enter-RecoveryLock {
+    Protect-StateDirectory
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $deadline) {
+        try {
+            return [System.IO.File]::Open($recoveryLockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        }
+        catch [System.IO.IOException] {
+            Start-Sleep -Milliseconds 250
+        }
+    }
+    throw "Another GameNet Kiosk recovery operation is running. Try again after it finishes."
+}
+
+function Unregister-AutoRollbackTask {
+    $task = Get-ScheduledTask -TaskName $autoRollbackTaskName -ErrorAction SilentlyContinue
+    if ($null -ne $task) {
+        Unregister-ScheduledTask -TaskName $autoRollbackTaskName -Confirm:$false -ErrorAction Stop
+    }
+}
+
+function Register-AutoRollbackTask {
+    param([ValidateRange(5, 60)][int]$Minutes)
+    if (Get-ScheduledTask -TaskName $autoRollbackTaskName -ErrorAction SilentlyContinue) {
+        throw "A previous GameNet Kiosk recovery task still exists. Review Task Scheduler before applying Kiosk again."
+    }
+    $scriptPath = (Resolve-Path -LiteralPath $PSCommandPath).Path
+    $escapedScript = '"' + $scriptPath + '"'
+    $escapedState = '"' + $StateRoot + '"'
+    $arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $escapedScript -Action Rollback -RunAsSystem -AutoRollback -StateRoot $escapedState"
+    $powerShellPath = Join-Path $env:WINDIR "System32\WindowsPowerShell\v1.0\powershell.exe"
+    $taskAction = New-ScheduledTaskAction -Execute $powerShellPath -Argument $arguments
+    $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes($Minutes)
+    $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    Register-ScheduledTask -TaskName $autoRollbackTaskName -Action $taskAction -Trigger $trigger -Principal $principal -Settings $settings -Description "Restore the previous Assigned Access policy unless a GameNet administrator confirms the kiosk test." -Force | Out-Null
+    if (-not (Get-ScheduledTask -TaskName $autoRollbackTaskName -ErrorAction SilentlyContinue)) {
+        throw "The automatic Kiosk recovery task could not be verified."
+    }
+}
+
 function Invoke-SystemOperation {
     param([string]$SelectedAction)
     if ([System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne $systemSid) {
@@ -195,6 +238,16 @@ function Invoke-SystemOperation {
     }
 
     Protect-StateDirectory
+    if ($SelectedAction -eq "Rollback" -and $AutoRollback -and (Test-Path -LiteralPath $confirmedPath -PathType Leaf)) {
+        Write-OperationResult -Success $true -Message "Automatic rollback was cancelled because an administrator confirmed the kiosk test."
+        try { Unregister-AutoRollbackTask } catch {}
+        return
+    }
+    if ($SelectedAction -eq "Rollback" -and $AutoRollback -and -not (Test-Path -LiteralPath $backupPath -PathType Leaf)) {
+        Write-OperationResult -Success $true -Message "Automatic rollback found no pending backup; no policy change was made."
+        try { Unregister-AutoRollbackTask } catch {}
+        return
+    }
     $instance = Get-CimInstance -Namespace $namespaceName -ClassName $className -ErrorAction Stop |
         Where-Object { $_.InstanceID -eq "AssignedAccess" -and $_.ParentID -match "Vendor/MSFT" } |
         Select-Object -First 1
@@ -203,7 +256,7 @@ function Invoke-SystemOperation {
     }
 
     if ($SelectedAction -eq "Apply") {
-        if (Test-Path -LiteralPath $backupPath -PathType Leaf) {
+        if ((Test-Path -LiteralPath $backupPath -PathType Leaf) -or (Test-Path -LiteralPath $activeMarkerPath -PathType Leaf)) {
             throw "An Assigned Access backup already exists. Roll it back before applying another configuration."
         }
 
@@ -241,11 +294,15 @@ function Invoke-SystemOperation {
     $archive = Join-Path $StateRoot ("assigned-access-backup-restored-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".json")
     Move-Item -LiteralPath $backupPath -Destination $archive -Force
     if (Test-Path -LiteralPath $activeMarkerPath) { Remove-Item -LiteralPath $activeMarkerPath -Force }
+    if (Test-Path -LiteralPath $confirmedPath) { Remove-Item -LiteralPath $confirmedPath -Force }
+    try { Unregister-AutoRollbackTask } catch {}
     Write-OperationResult -Success $true -Message "The previous Assigned Access configuration was restored. Sign out or reboot to verify."
 }
 
 if ($RunAsSystem) {
+    $recoveryLock = $null
     try {
+        $recoveryLock = Enter-RecoveryLock
         Invoke-SystemOperation -SelectedAction $Action
         exit 0
     }
@@ -253,10 +310,41 @@ if ($RunAsSystem) {
         try { Write-OperationResult -Success $false -Message $_.Exception.Message } catch {}
         exit 1
     }
+    finally {
+        if ($null -ne $recoveryLock) { $recoveryLock.Dispose() }
+    }
 }
 
 Assert-Administrator
 $osStatus = Test-SupportedWindows
+
+if ($Action -eq "Confirm") {
+    if (-not $ConfirmKioskTestPassed) {
+        throw "Confirm requires -ConfirmKioskTestPassed. Only confirm after signing in as GameNetPlayer, testing the allowed apps, and returning to the administrator account."
+    }
+
+    $recoveryLock = $null
+    try {
+        $recoveryLock = Enter-RecoveryLock
+        if (-not (Test-Path -LiteralPath $backupPath -PathType Leaf) -or
+            -not (Test-Path -LiteralPath $activeMarkerPath -PathType Leaf)) {
+            throw "There is no active GameNet Kiosk policy waiting for administrator confirmation."
+        }
+        [System.IO.File]::WriteAllText($confirmedPath, (Get-Date).ToUniversalTime().ToString("o"), (New-Object System.Text.UTF8Encoding($false)))
+        try {
+            Unregister-AutoRollbackTask
+        }
+        catch {
+            Write-Warning ("The confirmation was saved, so automatic rollback will not run. The scheduled task could not be removed: " + $_.Exception.Message)
+        }
+        Write-OperationResult -Success $true -Message "The Kiosk test was confirmed. Automatic rollback is cancelled; the manual rollback backup is retained."
+        Write-Host "Kiosk test confirmed. Automatic rollback cancelled; manual rollback remains available." -ForegroundColor Green
+    }
+    finally {
+        if ($null -ne $recoveryLock) { $recoveryLock.Dispose() }
+    }
+    return
+}
 
 if ($Action -eq "Apply" -and $env:SESSIONNAME -like "RDP-*") {
     throw "Do not apply or roll back Kiosk over Remote Desktop. Use a local console session with a tested administrator account."
@@ -279,6 +367,9 @@ if ($Action -eq "Apply") {
             AllowedExecutableCount = $validation.AllowedExecutableCount
             WindowsEdition = $osStatus.Caption
             AssignedAccessSupported = $osStatus.Supported
+            AutomaticRollbackMinutes = $RecoveryTimeoutMinutes
+            AdministratorConfirmationRequired = $true
+            EmergencyRollbackAvailable = $true
             ConfigurationChanged = $false
         } | ConvertTo-Json -Depth 4
         return
@@ -288,7 +379,22 @@ if ($Action -eq "Apply") {
     }
 
     Protect-StateDirectory
+    if (Test-Path -LiteralPath $backupPath -PathType Leaf) {
+        throw "A previous Kiosk backup exists. Roll it back before applying another configuration."
+    }
+    if (Test-Path -LiteralPath $activeMarkerPath -PathType Leaf) {
+        throw "A GameNet Kiosk policy is already active. Confirm it or roll it back first."
+    }
+    $staleRecoveryTask = Get-ScheduledTask -TaskName $autoRollbackTaskName -ErrorAction SilentlyContinue
+    if ($null -ne $staleRecoveryTask) {
+        if ($staleRecoveryTask.State -eq "Running") {
+            throw "The previous Kiosk recovery task is still running. Wait for it to finish."
+        }
+        Unregister-AutoRollbackTask
+    }
+    if (Test-Path -LiteralPath $confirmedPath) { Remove-Item -LiteralPath $confirmedPath -Force }
     Copy-Item -LiteralPath $XmlPath -Destination $xmlStatePath -Force
+    Register-AutoRollbackTask -Minutes $RecoveryTimeoutMinutes
 }
 elseif ($ValidateOnly) {
     throw "-ValidateOnly is supported only with -Action Apply."
@@ -330,11 +436,17 @@ try {
         throw "The LocalSystem Assigned Access task did not return a result within 90 seconds. No success is assumed. Check Task Scheduler task '$taskName' and $resultPath."
     }
     if (-not $operationResult.Success) {
+        if (-not (Test-Path -LiteralPath $backupPath -PathType Leaf)) {
+            try { Unregister-AutoRollbackTask } catch {}
+        }
         throw "Windows rejected the Assigned Access operation: $($operationResult.Message)"
     }
 
     Write-Host $operationResult.Message -ForegroundColor Green
     Write-Host "Kiosk policy state and rollback data are stored under: $StateRoot"
+    Write-Host "Automatic rollback is armed for $RecoveryTimeoutMinutes minutes."
+    Write-Host "After testing the customer account and returning to this administrator account, confirm with:"
+    Write-Host ('  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $scriptPath + '" -Action Confirm -ConfirmKioskTestPassed')
 }
 finally {
     # Never leave a timed-out SYSTEM task registered to apply Kiosk later.

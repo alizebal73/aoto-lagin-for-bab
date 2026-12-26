@@ -44,8 +44,13 @@ try {
     if ($validation.ConfigurationChanged) {
         throw "ValidateOnly must never apply a Windows policy."
     }
+    if ($validation.AutomaticRollbackMinutes -ne 15 -or
+        -not $validation.AdministratorConfirmationRequired -or
+        -not $validation.EmergencyRollbackAvailable) {
+        throw "Kiosk recovery preflight did not report the expected 15-minute automatic rollback and administrator confirmation."
+    }
 
-    Write-Host "Assigned Access XML generation and safe preflight test passed; no Windows policy was applied." -ForegroundColor Green
+    Write-Host "Assigned Access XML generation, preflight and recovery-plan validation passed; no Windows policy was applied." -ForegroundColor Green
 }
 finally {
     if (Test-Path -LiteralPath $outputPath) {
