@@ -733,7 +733,7 @@ try {
         $databaseSql = "ALTER DATABASE gamenet_accounts OWNER TO gamenet_accounts_app;"
     }
     else {
-        $databaseSql = "CREATE DATABASE gamenet_accounts OWNER TO gamenet_accounts_app ENCODING 'UTF8';"
+        $databaseSql = "CREATE DATABASE gamenet_accounts WITH OWNER = gamenet_accounts_app ENCODING = 'UTF8';"
     }
     $null = Invoke-Psql -Executable $psql -Port $script:PgPort -User "postgres" -Password $bootstrapPassword -Database "postgres" -Sql $databaseSql
 
