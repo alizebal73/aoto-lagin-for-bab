@@ -88,15 +88,24 @@ function Get-LocalKioskUser {
         throw "The customer account is a member of local Administrators. Use a standard account."
     }
 
-    $hasSeparateAdmin = $false
+    $hasSeparateEnabledLocalAdmin = $false
     foreach ($member in $adminMembers) {
-        if ($member.SID -and $member.SID.Value -ne $user.SID.Value) {
-            $hasSeparateAdmin = $true
+        if (-not $member.SID -or $member.SID.Value -eq $user.SID.Value -or $member.ObjectClass -ne "User") {
+            continue
+        }
+
+        $localAdminName = [string]$member.Name
+        if ($localAdminName.Contains("\\")) {
+            $localAdminName = $localAdminName.Substring($localAdminName.LastIndexOf("\\") + 1)
+        }
+        $localAdmin = Get-LocalUser -Name $localAdminName -ErrorAction SilentlyContinue
+        if ($null -ne $localAdmin -and $localAdmin.Enabled) {
+            $hasSeparateEnabledLocalAdmin = $true
             break
         }
     }
-    if (-not $hasSeparateAdmin) {
-        throw "No separate local administrator account was found. Create and test an administrator account before enabling Kiosk."
+    if (-not $hasSeparateEnabledLocalAdmin) {
+        throw "No separate enabled local administrator account was found. Enable and test a local administrator account before enabling Kiosk."
     }
 
     return @{
