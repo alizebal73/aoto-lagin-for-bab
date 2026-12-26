@@ -529,12 +529,30 @@ try {
         Set-PrivateDirectory $dataFull
 
         $tempDirectory = Join-Path (Join-Path $env:ProgramData "GameNet\SetupTemp") ([Guid]::NewGuid().ToString("N"))
-        Set-PrivateDirectory $tempDirectory
+        $currentIdentity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        try {
+            $currentSid = "*" + $currentIdentity.User.Value
+        }
+        finally {
+            $currentIdentity.Dispose()
+        }
+        # initdb is launched by this elevated setup identity. Grant that exact SID
+        # explicitly rather than relying on a filtered Administrators group token.
+        Set-PrivateDirectory $tempDirectory $currentSid
         $passwordFile = Join-Path $tempDirectory "postgres-password.txt"
         try {
             [IO.File]::WriteAllText($passwordFile, $bootstrapPassword, (New-Object Text.UTF8Encoding($false)))
-            & icacls.exe $passwordFile /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)" | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Could not secure the PostgreSQL initialization password file." }
+            $passwordFileGrants = @(
+                "*S-1-5-18:(F)",
+                "*S-1-5-32-544:(F)",
+                ("{0}:(F)" -f $currentSid)
+            )
+            & icacls.exe $passwordFile /inheritance:r /grant:r @passwordFileGrants | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                throw ("Could not secure the PostgreSQL initialization password file for setup identity {0}." -f $currentSid)
+            }
+            $passwordAcl = & icacls.exe $passwordFile 2>&1
+            Write-PgLog ("Created protected initdb password file for current setup identity {0}: {1}" -f $currentSid,($passwordAcl -join " "))
 
             Write-PgLog "Initializing the dedicated GameNet PostgreSQL 17 data cluster."
             $initOutput = & (Join-Path $script:PgBin "initdb.exe") -D $dataFull -U postgres "--pwfile=$passwordFile" --auth=scram-sha-256 --encoding=UTF8 --data-checksums --no-locale 2>&1
