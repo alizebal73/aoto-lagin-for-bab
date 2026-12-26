@@ -95,20 +95,63 @@ try {
     Write-Host "Portable PostgreSQL end-to-end install, service startup, DB login and repair test passed." -ForegroundColor Green
 }
 finally {
+    $cleanupFailure = $null
     try {
         $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
         if ($null -ne $service) {
-            if ($service.Status -ne "Stopped") { Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue }
-            $pgCtl = Join-Path $engineDirectory "bin\pg_ctl.exe"
-            if (Test-Path -LiteralPath $pgCtl) {
-                & $pgCtl unregister -N $serviceName 2>&1 | Out-Null
+            if ($service.Status -ne "Stopped") {
+                Stop-Service -Name $serviceName -Force -ErrorAction Stop
+                $service = Get-Service -Name $serviceName -ErrorAction Stop
+                $service.WaitForStatus(
+                    [System.ServiceProcess.ServiceControllerStatus]::Stopped,
+                    [TimeSpan]::FromSeconds(30)
+                )
             }
-            & sc.exe delete $serviceName | Out-Null
+            if ($service -is [IDisposable]) { $service.Dispose() }
+
+            # Delete the Windows service registration exactly once. Calling both
+            # pg_ctl unregister and sc.exe delete caused the second delete to
+            # return 1060 and made a successful DB test look like a failed job.
+            $scOutput = & "$env:WINDIR\System32\sc.exe" delete $serviceName 2>&1
+            $scExitCode = $LASTEXITCODE
+            if ($scExitCode -ne 0) {
+                $remainingService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+                if ($null -ne $remainingService) {
+                    throw ("Could not delete the temporary PostgreSQL Windows service '{0}' (sc.exe exit {1}): {2}" -f
+                        $serviceName,$scExitCode,(($scOutput | ForEach-Object { "$_" }) -join " "))
+                }
+            }
+            $global:LASTEXITCODE = 0
+
+            $removed = $false
+            for ($attempt = 0; $attempt -lt 30; $attempt++) {
+                $remainingService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+                if ($null -eq $remainingService) {
+                    $removed = $true
+                    break
+                }
+                if ($remainingService -is [IDisposable]) { $remainingService.Dispose() }
+                Start-Sleep -Seconds 1
+            }
+            if (-not $removed) {
+                throw ("Temporary PostgreSQL service '{0}' remained registered after deletion." -f $serviceName)
+            }
         }
     }
-    catch {}
-    Start-Sleep -Seconds 2
+    catch {
+        $cleanupFailure = $_
+    }
+    finally {
+        # Native sc.exe exit codes must never leak out of this test script.
+        $global:LASTEXITCODE = 0
+    }
+
     if (Test-Path -LiteralPath $testRoot) {
-        Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction Stop
+    }
+    $global:LASTEXITCODE = 0
+
+    if ($null -ne $cleanupFailure) {
+        throw $cleanupFailure
     }
 }
