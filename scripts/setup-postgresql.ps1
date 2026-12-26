@@ -526,9 +526,6 @@ try {
                 Write-PgLog ("Preserved incomplete initialization files at '{0}'." -f $quarantine)
             }
         }
-        Set-PrivateDirectory $dataFull
-
-        $tempDirectory = Join-Path (Join-Path $env:ProgramData "GameNet\SetupTemp") ([Guid]::NewGuid().ToString("N"))
         $currentIdentity = [Security.Principal.WindowsIdentity]::GetCurrent()
         try {
             $currentSid = "*" + $currentIdentity.User.Value
@@ -537,7 +534,11 @@ try {
             $currentIdentity.Dispose()
         }
         # initdb is launched by this elevated setup identity. Grant that exact SID
-        # explicitly rather than relying on a filtered Administrators group token.
+        # to both the new data directory and its temporary password file rather than
+        # relying on a filtered Administrators group token.
+        Set-PrivateDirectory $dataFull $currentSid
+
+        $tempDirectory = Join-Path (Join-Path $env:ProgramData "GameNet\SetupTemp") ([Guid]::NewGuid().ToString("N"))
         Set-PrivateDirectory $tempDirectory $currentSid
         $passwordFile = Join-Path $tempDirectory "postgres-password.txt"
         try {

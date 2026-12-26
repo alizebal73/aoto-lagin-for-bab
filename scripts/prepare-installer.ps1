@@ -79,15 +79,23 @@ if(-not $vcVersionMatch.Success -or [version]$vcVersionMatch.Value -lt [version]
 Write-Host ("Verified Microsoft Visual C++ x64 Redistributable {0}." -f $vcVersionMatch.Value)
 $pf86=[Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
 $compiler=Get-ChildItem -Path @((Join-Path $env:ProgramFiles "Inno Setup 7"),(Join-Path $pf86 "Inno Setup 7")) -Filter "ISCC.exe" -File -Recurse -ErrorAction SilentlyContinue|Select-Object -First 1
+$installDir=Join-Path $deps "InnoSetup7"
+if($null -eq $compiler){
+ $cachedCompiler=Get-ChildItem -LiteralPath $installDir -Filter "ISCC.exe" -File -Recurse -ErrorAction SilentlyContinue|Select-Object -First 1
+ if($null -ne $cachedCompiler){
+  $compiler=$cachedCompiler
+  Write-Host ("Reusing cached Inno Setup compiler: {0}" -f $compiler.FullName)
+ }
+}
 if($null -eq $compiler){
  $innoName="innosetup-7.1.1-x64.exe";$innoPath=Join-Path $deps $innoName
  if(-not(Test-Path -LiteralPath $innoPath -PathType Leaf)){Get-VerifiedDownload "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe" $innoPath 300}
  $innoSig=Get-AuthenticodeSignature -FilePath $innoPath
  if($innoSig.Status -ne [Management.Automation.SignatureStatus]::Valid-or $innoSig.SignerCertificate.Subject -notmatch "Pyrsys"){throw "Inno Setup installer signature is invalid."}
- $temp=$env:RUNNER_TEMP;if([string]::IsNullOrWhiteSpace($temp)){$temp=$env:TEMP}
- $installDir=Join-Path $temp "InnoSetup7"
- $proc=Start-Process -FilePath $innoPath -ArgumentList ('/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="'+$installDir+'"') -Wait -PassThru
- if($proc.ExitCode -ne 0){throw "Inno Setup compiler installation failed."}
+ if($null -eq (Get-ChildItem -LiteralPath $installDir -Filter "ISCC.exe" -File -Recurse -ErrorAction SilentlyContinue|Select-Object -First 1)){
+  $proc=Start-Process -FilePath $innoPath -ArgumentList ('/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="'+$installDir+'"') -Wait -PassThru
+  if($proc.ExitCode -ne 0){throw "Inno Setup compiler installation failed."}
+ }
  $compiler=Get-ChildItem -LiteralPath $installDir -Filter "ISCC.exe" -File -Recurse|Select-Object -First 1
 }
 if($null -eq $compiler){throw "Inno Setup compiler not found."}
