@@ -46,7 +46,7 @@ function Set-PrivateDirectory([string]$Path, [string]$AdditionalIdentity = $null
         "*S-1-5-18:(OI)(CI)(F)",
         "*S-1-5-32-544:(OI)(CI)(F)"
     )
-    $systemIdentities = @("LocalSystem","SYSTEM","NT AUTHORITYSYSTEM")
+    $systemIdentities = @("LocalSystem","SYSTEM",("NT AUTHORITY" + [char]92 + "SYSTEM"))
     if (-not [string]::IsNullOrWhiteSpace($AdditionalIdentity) -and
         $systemIdentities -notcontains $AdditionalIdentity) {
         $icaclsArguments += ("{0}:(OI)(CI)(F)" -f $AdditionalIdentity)

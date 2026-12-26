@@ -11,7 +11,7 @@
   #define PostgreSqlChecksumPath "..\artifacts\dependencies\postgresql-17.12-4-windows-x64-binaries.zip.sha256"
 #endif
 #ifndef VcRedistPath
-  #define VcRedistPath "..\\artifacts\\dependencies\\VC_redist.x64-14.44.35211.exe"
+  #define VcRedistPath "..\artifacts\dependencies\VC_redist.x64-14.44.35211.exe"
 #endif
 #ifndef OutputRoot
   #define OutputRoot "..\artifacts\installer"
