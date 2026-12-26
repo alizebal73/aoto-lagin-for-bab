@@ -4,8 +4,8 @@
 #ifndef PublishRoot
   #define PublishRoot "..\artifacts\publish"
 #endif
-#ifndef PostgreSqlInstallerPath
-  #define PostgreSqlInstallerPath "..\artifacts\dependencies\postgresql-17.12-4-windows-x64.exe"
+#ifndef PostgreSqlArchivePath
+  #define PostgreSqlInstallerPath "..\artifacts\dependencies\postgresql-17.12-4-windows-x64-binaries.zip"
 #endif
 #ifndef PostgreSqlChecksumPath
   #define PostgreSqlChecksumPath "..\artifacts\dependencies\postgresql-17.12-4-windows-x64.exe.sha256"
@@ -49,6 +49,7 @@ Source: "{#PublishRoot}\LauncherInspector\*"; DestDir: "{app}\LauncherInspector"
 Source: "{#SourceRoot}\scripts\install.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "{#SourceRoot}\scripts\uninstall.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "{#SourceRoot}\scripts\setup-server.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsServerRole
+Source: "{#SourceRoot}\scripts\setup-postgresql.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsServerRole
 Source: "{#SourceRoot}\scripts\setup-client.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsClientRole
 Source: "{#SourceRoot}\scripts\new-gamenet-kiosk-user.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsClientRole
 Source: "{#SourceRoot}\scripts\new-assigned-access-config.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion; Check: IsClientRole
@@ -69,12 +70,15 @@ var
  RolePage:TInputOptionWizardPage;
  ServerPage:TInputQueryWizardPage;
  ClientPage:TInputQueryWizardPage;
+ ServerSetupSucceeded:Boolean;
+ ClientSetupSucceeded:Boolean;
 function IsServerRole:Boolean;
 begin Result:=RolePage.SelectedValueIndex=0;end;
 function IsClientRole:Boolean;
 begin Result:=RolePage.SelectedValueIndex=1;end;
 procedure InitializeWizard;
 begin
+ ServerSetupSucceeded:=False;ClientSetupSucceeded:=False;
  RolePage:=CreateInputOptionPage(wpSelectDir,'نوع نصب GameNet','نقش این کامپیوتر را انتخاب کن',
   'روی کامپیوتر مدیر، «سرور و ادمین» را انتخاب کن. روی هر کامپیوتر مشتری، «کلاینت» را انتخاب کن.',True,False);
  RolePage.Add('سرور و ادمین');RolePage.Add('کلاینت');RolePage.SelectedValueIndex:=0;
@@ -169,6 +173,7 @@ begin
         '-InstallRoot "' + ExpandConstant('{app}') + '" ' +
         '-LanIpAddress "' + GetServerIp('') + '"';
       RunPowerShell(Arguments, 'نصب سرور و ادمین');
+      ServerSetupSucceeded:=True;
     end
     else if IsClientRole then
     begin
@@ -179,22 +184,41 @@ begin
         '-CertificateSha256 "' + GetClientPin('') + '" ' +
         '-InstallRoot "' + ExpandConstant('{app}') + '"';
       RunPowerShell(Arguments, 'نصب کلاینت');
+      ClientSetupSucceeded:=True;
     end;
   end;
 
   if CurStep = ssDone then
   begin
     if IsServerRole then
-      MsgBox(
-        'نصب سرور و ادمین کامل شد.' + #13#10 + #13#10 +
-        'اطلاعات اتصال کلاینت در فایل GameNet Client Connection.txt روی دسکتاپ ذخیره شده است.',
-        mbInformation,
-        MB_OK)
+    begin
+      if ServerSetupSucceeded then
+        MsgBox(
+          'نصب سرور و ادمین کامل شد.' + #13#10 + #13#10 +
+          'اطلاعات اتصال کلاینت در فایل GameNet Client Connection.txt روی دسکتاپ ذخیره شده است.',
+          mbInformation,
+          MB_OK)
+      else
+        MsgBox(
+          'نصب سرور و ادمین کامل نشد.' + #13#10 + #13#10 +
+          'برنامه را آماده و نصب‌شده فرض نکن. گزارش را در مسیر زیر بررسی کن:' + #13#10 +
+          'C:\ProgramData\GameNet\Logs\server-install.log',
+          mbError,
+          MB_OK);
+    end
     else if IsClientRole then
-      MsgBox(
-        'نصب کلاینت کامل شد. پس از ثبت این کامپیوتر توسط مدیر، سرویس‌های مجاز نمایش داده می‌شوند.',
-        mbInformation,
-        MB_OK);
+    begin
+      if ClientSetupSucceeded then
+        MsgBox(
+          'نصب کلاینت کامل شد. پس از ثبت این کامپیوتر توسط مدیر، سرویس‌های مجاز نمایش داده می‌شوند.',
+          mbInformation,
+          MB_OK)
+      else
+        MsgBox(
+          'نصب کلاینت کامل نشد. گزارش را در C:\ProgramData\GameNet\Logs\client-install.log بررسی کن.',
+          mbError,
+          MB_OK);
+    end;
   end;
 end;
 

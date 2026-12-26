@@ -49,19 +49,17 @@ function Get-VerifiedDownload([string]$Url,[string]$Destination,[int]$MaximumSec
 }
 
 
-$pgName="postgresql-17.12-4-windows-x64.exe"
+$pgName="postgresql-17.12-4-windows-x64-binaries.zip"
 $pgPath=Join-Path $deps $pgName
 $pgUrl="https://get.enterprisedb.com/postgresql/"+$pgName
-if(-not(Test-Path -LiteralPath $pgPath -PathType Leaf)){Get-VerifiedDownload $pgUrl $pgPath}
-# SHA-256 is pinned to the PostgreSQL 17.12-4 x64 installer manifest.
-# Authenticode is independently verified below against EnterpriseDB.
-$expectedPgHash="26F260324A9E78330F8D7B2D5CAC2E2AAB32C6662CF38A9F11BB78F1E20315E2"
+if(-not(Test-Path -LiteralPath $pgPath -PathType Leaf)){Get-VerifiedDownload $pgUrl $pgPath 900 100000000}
+# Pin the official EDB portable binary archive checksum; the setup helper verifies it again offline.
+$expectedPgHash="A8CC32B7B87F849FE02F53A07A08F5F3FEA1941BD607D347F1454E0502806A08"
 $actual=(Get-FileHash -LiteralPath $pgPath -Algorithm SHA256).Hash.ToUpperInvariant()
-if($actual -ne $expectedPgHash){throw "PostgreSQL 17.12-4 installer SHA-256 does not match the pinned official manifest."}
+if($actual -ne $expectedPgHash){throw "PostgreSQL 17.12-4 portable binary ZIP SHA-256 does not match the official EDB checksum."}
 $pgChecksumPath=$pgPath+".sha256"
 [IO.File]::WriteAllText($pgChecksumPath,$expectedPgHash + [Environment]::NewLine,(New-Object Text.UTF8Encoding($false)))
-$sig=Get-AuthenticodeSignature -FilePath $pgPath
-if($sig.Status -ne [Management.Automation.SignatureStatus]::Valid-or $sig.SignerCertificate.Subject -notmatch "EnterpriseDB"){throw "PostgreSQL installer signature is invalid."}
+Write-Host "Verified official PostgreSQL 17.12-4 portable binary archive."
 $pf86=[Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
 $compiler=Get-ChildItem -Path @((Join-Path $env:ProgramFiles "Inno Setup 7"),(Join-Path $pf86 "Inno Setup 7")) -Filter "ISCC.exe" -File -Recurse -ErrorAction SilentlyContinue|Select-Object -First 1
 if($null -eq $compiler){

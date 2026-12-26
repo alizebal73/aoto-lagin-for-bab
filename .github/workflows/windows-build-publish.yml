@@ -67,11 +67,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: artifacts/dependencies
-          key: gamenet-installer-deps-${{ runner.os }}-postgresql-17.12-4-inno-7.1.1
+          key: gamenet-installer-deps-${{ runner.os }}-postgresql-17.12-4-binaries-inno-7.1.1
 
       - name: Build one offline Setup.exe
         shell: pwsh
         run: .\scripts\prepare-installer.ps1
+
+
+      - name: Test portable PostgreSQL install, service startup and repair
+        shell: powershell
+        run: .\scripts\test-postgresql-portable.ps1
 
       - name: Upload single offline installer
         uses: actions/upload-artifact@v4

@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
- [Parameter(Mandatory=$true)][string]$PostgreSqlInstallerPath,
+ [Parameter(Mandatory=$true)][string]$PostgreSqlArchivePath,
  [Parameter(Mandatory=$true)][string]$PostgreSqlSha256Path,
  [Parameter(Mandatory=$true)][string]$PublishRoot,
  [string]$InstallRoot="$env:ProgramFiles\GameNet",
@@ -29,287 +29,18 @@ function Assert-Admin {
  $p=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
  if(-not $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw "Setup must run as Administrator."}
 }
-function New-RandomPassword {
- $data=New-Object byte[] 32
- $rng=[Security.Cryptography.RandomNumberGenerator]::Create()
- try {$rng.GetBytes($data);return [Convert]::ToBase64String($data).TrimEnd('=').Replace('+','A').Replace('/','B')}
- finally {[Array]::Clear($data,0,$data.Length);$rng.Dispose()}
-}
-function Save-DpapiConnection([string]$Value) {
- Add-Type -AssemblyName System.Security
- $dir=Join-Path $env:ProgramData "GameNet\Secrets"
- New-Item -ItemType Directory -Path $dir -Force|Out-Null
- & icacls.exe $dir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)"|Out-Null
- if($LASTEXITCODE -ne 0){throw "Could not secure the database secret directory."}
- $path=Join-Path $dir "postgres.connection.dpapi";$temp="$path.new"
- $plain=[Text.Encoding]::UTF8.GetBytes($Value)
- $entropyText=[Text.Encoding]::UTF8.GetBytes("GameNet.Accounts.Server.PostgreSqlConnection.v1")
- $sha=[Security.Cryptography.SHA256]::Create();$entropy=$null;$protected=$null
- try {
-  $entropy=$sha.ComputeHash($entropyText)
-  $protected=[Security.Cryptography.ProtectedData]::Protect($plain,$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
-  [IO.File]::WriteAllBytes($temp,$protected)
-  & icacls.exe $temp /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)"|Out-Null
-  if($LASTEXITCODE -ne 0){throw "Could not secure the database secret file."}
-  Move-Item -LiteralPath $temp -Destination $path -Force
- } finally {
-  if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue}
-  [Array]::Clear($plain,0,$plain.Length);[Array]::Clear($entropyText,0,$entropyText.Length)
-  if($entropy){[Array]::Clear($entropy,0,$entropy.Length)}
-  if($protected){[Array]::Clear($protected,0,$protected.Length)}
-  $sha.Dispose()
+function Install-Database([string]$ArchivePath, [string]$ChecksumPath) {
+ $databaseSetupScript=Join-Path $PSScriptRoot "setup-postgresql.ps1"
+ if(-not(Test-Path -LiteralPath $databaseSetupScript -PathType Leaf)){
+  throw "The dedicated PostgreSQL setup script is missing: $databaseSetupScript"
  }
-}
-function Save-DpapiBootstrap([string]$Value,[string]$Path) {
- Add-Type -AssemblyName System.Security
- $dir=Split-Path -Parent $Path
- New-Item -ItemType Directory -Path $dir -Force|Out-Null
- & icacls.exe $dir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)"|Out-Null
- if($LASTEXITCODE -ne 0){throw "Could not secure the PostgreSQL bootstrap secret directory."}
- $plain=[Text.Encoding]::UTF8.GetBytes($Value)
- $entropyText=[Text.Encoding]::UTF8.GetBytes("GameNet.Setup.PostgreSqlBootstrap.v1")
- $sha=[Security.Cryptography.SHA256]::Create();$entropy=$null;$protected=$null
- $temp=$Path+".new"
- try {
-  $entropy=$sha.ComputeHash($entropyText)
-  $protected=[Security.Cryptography.ProtectedData]::Protect($plain,$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
-  [IO.File]::WriteAllBytes($temp,$protected)
-  & icacls.exe $temp /inheritance:r /grant:r "*S-1-5-18:(F)" "*S-1-5-32-544:(F)"|Out-Null
-  if($LASTEXITCODE -ne 0){throw "Could not secure the PostgreSQL bootstrap secret file."}
-  Move-Item -LiteralPath $temp -Destination $Path -Force
- } finally {
-  if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue}
-  [Array]::Clear($plain,0,$plain.Length);[Array]::Clear($entropyText,0,$entropyText.Length)
-  if($entropy){[Array]::Clear($entropy,0,$entropy.Length)}
-  if($protected){[Array]::Clear($protected,0,$protected.Length)}
-  $sha.Dispose()
+ Write-SetupLog "Starting the dedicated portable PostgreSQL setup."
+ & $databaseSetupScript -PostgreSqlArchivePath $ArchivePath -PostgreSqlSha256Path $ChecksumPath
+ $connectionSecret=Join-Path $env:ProgramData "GameNet\Secrets\postgres.connection.dpapi"
+ if(-not(Test-Path -LiteralPath $connectionSecret -PathType Leaf)){
+  throw "PostgreSQL setup returned without creating the protected GameNet database connection."
  }
-}
-function Read-DpapiBootstrap([string]$Path) {
- Add-Type -AssemblyName System.Security
- if(-not(Test-Path -LiteralPath $Path -PathType Leaf)){throw "PostgreSQL bootstrap recovery secret is missing."}
- $cipher=[IO.File]::ReadAllBytes($Path)
- $entropyText=[Text.Encoding]::UTF8.GetBytes("GameNet.Setup.PostgreSqlBootstrap.v1")
- $sha=[Security.Cryptography.SHA256]::Create();$entropy=$null;$plain=$null
- try {
-  $entropy=$sha.ComputeHash($entropyText)
-  $plain=[Security.Cryptography.ProtectedData]::Unprotect($cipher,$entropy,[Security.Cryptography.DataProtectionScope]::LocalMachine)
-  return [Text.Encoding]::UTF8.GetString($plain)
- } finally {
-  [Array]::Clear($cipher,0,$cipher.Length);[Array]::Clear($entropyText,0,$entropyText.Length)
-  if($entropy){[Array]::Clear($entropy,0,$entropy.Length)}
-  if($plain){[Array]::Clear($plain,0,$plain.Length)}
-  $sha.Dispose()
- }
-}
-function Test-PortFree([int]$Port) {
- $listener=$null
- try {$listener=New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback,$Port);$listener.Start();return $true}
- catch {return $false}
- finally {if($null -ne $listener){$listener.Stop()}}
-}
-
-function Get-PostgreSqlServiceForDataDirectory([string]$DataDirectory) {
- $expectedDataDirectory=[IO.Path]::GetFullPath($DataDirectory).TrimEnd('\')
- try {
-  $windowsServices=@(Get-CimInstance -ClassName Win32_Service -ErrorAction Stop)
- } catch {
-  $windowsServices=@(Get-WmiObject -Class Win32_Service -ErrorAction Stop)
- }
- $serviceCandidates=@($windowsServices|Where-Object {
-  $_.Name -match '(?i)(postgresql.*17|gamenetpostgresql17)' -or
-  $_.PathName -match '(?i)\\PostgreSQL\\17\\bin\\'
- })
- $matchedServices=New-Object 'System.Collections.Generic.List[object]'
- foreach($candidate in $serviceCandidates) {
-  $dataMatch=[regex]::Match([string]$candidate.PathName,'(?i)(?:^|\s)-D\s+(?:"([^"]+)"|(\S+))')
-  if(-not $dataMatch.Success){continue}
-  $candidateDataDirectory=$dataMatch.Groups[1].Value
-  if([string]::IsNullOrWhiteSpace($candidateDataDirectory)){$candidateDataDirectory=$dataMatch.Groups[2].Value}
-  try {
-   $actualDataDirectory=[IO.Path]::GetFullPath($candidateDataDirectory).TrimEnd('\')
-  } catch {
-   continue
-  }
-  if(-not [string]::Equals($actualDataDirectory,$expectedDataDirectory,[StringComparison]::OrdinalIgnoreCase)){continue}
-  $controller=Get-Service -Name $candidate.Name -ErrorAction SilentlyContinue
-  if($null -ne $controller){$matchedServices.Add($controller)}
- }
- if($matchedServices.Count -gt 1) {
-  throw ("More than one PostgreSQL 17 service points to GameNet's data directory '{0}'. Setup stopped because the database service is ambiguous: {1}" -f $expectedDataDirectory,(($matchedServices|ForEach-Object{$_.Name}) -join ', '))
- }
- if($matchedServices.Count -eq 1) {
-  $matched=$matchedServices[0]
-  Write-SetupLog ("Matched PostgreSQL service '{0}' to GameNet data directory '{1}'." -f $matched.Name,$expectedDataDirectory)
-  return $matched
- }
- if($serviceCandidates.Count -gt 0) {
-  $details=($serviceCandidates|ForEach-Object{"{0}: {1}" -f $_.Name,$_.PathName}) -join " | "
-  throw ("A PostgreSQL 17 service already exists, but it does not use GameNet's dedicated data directory '{0}'. Setup was stopped to avoid reusing or upgrading an unrelated PostgreSQL instance. Existing service details: {1}" -f $expectedDataDirectory,$details)
- }
- return $null
-}
-
-function Install-Database([string]$InstallerPath) {
- $secret=Join-Path $env:ProgramData "GameNet\Secrets\postgres.connection.dpapi"
- $bootstrapPath=Join-Path $env:ProgramData "GameNet\Secrets\postgres.bootstrap.dpapi"
- $pgPrefix=Join-Path $env:ProgramFiles "PostgreSQL\17"
- $pgData=Join-Path $env:ProgramData "GameNet\PostgreSQL17\data"
- $pgConfig=Join-Path $pgData "postgresql.conf"
- $service=Get-PostgreSqlServiceForDataDirectory -DataDirectory $pgData
- $serviceName="GameNetPostgreSQL17"
- if($null -ne $service){$serviceName=$service.Name}
- $oldPgPassword=$env:PGPASSWORD
- $superPassword=$null
- $appPassword=New-RandomPassword
- $tempRoot=$null
- $port=5432
-
- if(Test-Path -LiteralPath $secret -PathType Leaf) {
-  if($null -eq $service){throw "The protected database connection exists, but the PostgreSQL service for GameNet's data directory is missing. Database files and secrets were preserved."}
-  if($service.Status -ne "Running"){
-   Start-Service -Name $serviceName -ErrorAction Stop
-   $service=Get-Service -Name $serviceName
-   $service.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Running,[TimeSpan]::FromSeconds(60))
-  }
-  if(Test-Path -LiteralPath $bootstrapPath){Remove-Item -LiteralPath $bootstrapPath -Force -ErrorAction Stop}
-  Write-Host "Existing PostgreSQL database connection is preserved."
-  return
- }
-
- if($null -ne $service) {
-  if(-not(Test-Path -LiteralPath $bootstrapPath -PathType Leaf)){
-   throw ("PostgreSQL service '{0}' already uses GameNet's data directory, but its protected connection and recovery secret are missing. Database files were preserved; automatic reinitialization is blocked." -f $serviceName)
-  }
-  $superPassword=Read-DpapiBootstrap -Path $bootstrapPath
-  if(-not(Test-Path -LiteralPath $pgConfig -PathType Leaf)){throw "PostgreSQL service exists but its configuration file is missing: $pgConfig"}
-  $portLine=Select-String -LiteralPath $pgConfig -Pattern '^\s*#?\s*port\s*=\s*(\d+)' | Select-Object -First 1
-  if($null -ne $portLine -and $portLine.Matches.Count -gt 0){$port=[int]$portLine.Matches[0].Groups[1].Value}
-  if($port -lt 1024 -or $port -gt 65535){throw "PostgreSQL configuration contains an invalid port."}
-  if($service.Status -ne "Running"){
-   Start-Service -Name $serviceName -ErrorAction Stop
-   $service=Get-Service -Name $serviceName
-   $service.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Running,[TimeSpan]::FromSeconds(60))
-  }
-  Write-SetupLog ("Resuming interrupted PostgreSQL initialization with service '{0}' on local port {1}." -f $serviceName,$port)
- }
- else {
-  if(Test-Path -LiteralPath (Join-Path $pgData "PG_VERSION") -PathType Leaf) {
-   throw "A PostgreSQL data directory exists without its Windows service. Setup will not overwrite or initialize that database automatically."
-  }
-  if(-not(Test-Path -LiteralPath $InstallerPath -PathType Leaf)){throw "Bundled PostgreSQL installer is missing."}
-  if(-not(Test-Path -LiteralPath $PostgreSqlSha256Path -PathType Leaf)){throw "PostgreSQL checksum manifest is missing from Setup."}
-
-  $expected=(Get-Content -LiteralPath $PostgreSqlSha256Path -Raw).Trim().ToUpperInvariant()
-  if($expected -notmatch "^[0-9A-F]{64}$"){throw "PostgreSQL checksum manifest is invalid."}
-  $actual=(Get-FileHash -LiteralPath $InstallerPath -Algorithm SHA256).Hash.ToUpperInvariant()
-  if($actual -ne $expected){throw "PostgreSQL installer SHA-256 verification failed."}
-
-  $sig=Get-AuthenticodeSignature -FilePath $InstallerPath
-  if($sig.Status -ne [Management.Automation.SignatureStatus]::Valid -or $sig.SignerCertificate.Subject -notmatch "EnterpriseDB"){
-   throw "PostgreSQL installer signature is not valid."
-  }
-
-  while($port -le 5440 -and -not(Test-PortFree $port)){$port++}
-  if($port -gt 5440){throw "No free local PostgreSQL port was found in 5432-5440."}
-
-  $tempRoot=Join-Path $env:ProgramData ("GameNet\SetupTemp\"+[Guid]::NewGuid().ToString("N"))
-  New-Item -ItemType Directory -Path $tempRoot -Force|Out-Null
-  & icacls.exe $tempRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)(F)" "*S-1-5-32-544:(OI)(CI)(F)"|Out-Null
-  if($LASTEXITCODE -ne 0){throw "Could not secure temporary database setup files."}
-
-  $superPassword=New-RandomPassword
-  # Persist the bootstrap key before launching EDB; a partially completed install can resume.
-  Save-DpapiBootstrap -Value $superPassword -Path $bootstrapPath
-
-  $optionsPath=Join-Path $tempRoot "postgresql-options.ini"
-  New-Item -ItemType Directory -Path (Split-Path -Parent $pgData) -Force|Out-Null
-  $options=@(
-   "mode=unattended",
-   "unattendedmodeui=minimal",
-   "superaccount=postgres",
-   "superpassword=$superPassword",
-   "prefix=$pgPrefix",
-   "datadir=$pgData",
-   "serverport=$port",
-   "servicename=GameNetPostgreSQL17",
-   "disable-components=pgAdmin,stackbuilder",
-   "enable_acledit=1",
-   "install_runtimes=1",
-   "create_shortcuts=0"
-  )
-  [IO.File]::WriteAllLines($optionsPath,$options,(New-Object Text.UTF8Encoding($false)))
-  $installerTrace=Join-Path $tempRoot "postgresql-installer.log"
-  $installerArgs='--mode unattended --unattendedmodeui minimal --optionfile "'+$optionsPath+'" --servicename "GameNetPostgreSQL17" --debugtrace "'+$installerTrace+'"'
-  $proc=Start-Process -FilePath $InstallerPath -ArgumentList $installerArgs -Wait -PassThru -WindowStyle Hidden
-  if($proc.ExitCode -ne 0){
-   $traceTail=""
-   if(Test-Path -LiteralPath $installerTrace){$traceTail=(Get-Content -LiteralPath $installerTrace -Tail 25 -ErrorAction SilentlyContinue) -join " "}
-   throw ("PostgreSQL installation failed with exit code {0}. Installer trace: {1}" -f $proc.ExitCode,$traceTail)
-  }
-
-  $service=$null
-  for($i=0;$i -lt 60;$i++){
-   $service=Get-PostgreSqlServiceForDataDirectory -DataDirectory $pgData
-   if($null -ne $service -and $service.Status -eq "Running"){break}
-   Start-Sleep -Seconds 2
-  }
-  if($null -eq $service -or $service.Status -ne "Running"){
-   throw ("PostgreSQL installer finished, but no Running service was found for GameNet data directory '{0}'. Expected service name: GameNetPostgreSQL17. See installer trace: {1}" -f $pgData,$installerTrace)
-  }
-  $serviceName=$service.Name
-  Write-SetupLog ("PostgreSQL service '{0}' is Running for GameNet data directory '{1}'." -f $serviceName,$pgData)
-
-  if(-not(Test-Path -LiteralPath $pgConfig -PathType Leaf)){throw "PostgreSQL configuration file was not created."}
-  $configText=[IO.File]::ReadAllText($pgConfig)
-  if($configText -match "(?m)^[ \t]*#?[ \t]*listen_addresses[ \t]*="){
-   $configText=[regex]::Replace($configText,"(?m)^[ \t]*#?[ \t]*listen_addresses[ \t]*=.*$","listen_addresses = 'localhost'")
-  }else{
-   $configText += [Environment]::NewLine + "listen_addresses = 'localhost'" + [Environment]::NewLine
-  }
-  [IO.File]::WriteAllText($pgConfig,$configText,(New-Object Text.UTF8Encoding($false)))
-  Restart-Service -Name $serviceName -Force
-  $service=Get-Service -Name $serviceName
-  $service.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Running,[TimeSpan]::FromSeconds(60))
- }
-
- $psql=Join-Path $pgPrefix "bin\psql.exe"
- if(-not(Test-Path -LiteralPath $psql -PathType Leaf)){throw "PostgreSQL command-line tools were not installed."}
-
- try {
-  $env:PGPASSWORD=$superPassword
-
-  $roleCheck=& $psql -w -h 127.0.0.1 -p $port -U postgres -d postgres -t -A -c "SELECT 1 FROM pg_roles WHERE rolname = 'gamenet_accounts_app';" 2>&1
-  if($LASTEXITCODE -ne 0){throw ("Could not inspect PostgreSQL role state: " + ($roleCheck -join " "))}
-  if((($roleCheck -join "").Trim()) -eq "1"){
-   & $psql -w -h 127.0.0.1 -p $port -U postgres -d postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE gamenet_accounts_app WITH LOGIN PASSWORD '$appPassword';" 2>&1 | Out-Null
-  }else{
-   & $psql -w -h 127.0.0.1 -p $port -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE gamenet_accounts_app LOGIN PASSWORD '$appPassword';" 2>&1 | Out-Null
-  }
-  if($LASTEXITCODE -ne 0){throw "GameNet PostgreSQL application role could not be created or updated."}
-
-  $databaseCheck=& $psql -w -h 127.0.0.1 -p $port -U postgres -d postgres -t -A -c "SELECT 1 FROM pg_database WHERE datname = 'gamenet_accounts';" 2>&1
-  if($LASTEXITCODE -ne 0){throw ("Could not inspect PostgreSQL database state: " + ($databaseCheck -join " "))}
-  if((($databaseCheck -join "").Trim()) -eq "1"){
-   & $psql -w -h 127.0.0.1 -p $port -U postgres -d postgres -v ON_ERROR_STOP=1 -c "ALTER DATABASE gamenet_accounts OWNER TO gamenet_accounts_app;" 2>&1 | Out-Null
-  }else{
-   & $psql -w -h 127.0.0.1 -p $port -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE gamenet_accounts OWNER TO gamenet_accounts_app ENCODING 'UTF8';" 2>&1 | Out-Null
-  }
-  if($LASTEXITCODE -ne 0){throw "GameNet PostgreSQL database could not be created or assigned to its application role."}
-
-  $env:PGPASSWORD=$appPassword
-  & $psql -w -h 127.0.0.1 -p $port -U gamenet_accounts_app -d gamenet_accounts -v ON_ERROR_STOP=1 -t -A -c "SELECT 1;" 2>&1 | Out-Null
-  if($LASTEXITCODE -ne 0){throw "The GameNet application database login test failed."}
-
-  $connection="Host=127.0.0.1;Port=$port;Database=gamenet_accounts;Username=gamenet_accounts_app;Password=$appPassword;Pooling=true;Timeout=15;Command Timeout=30"
-  Save-DpapiConnection $connection
-  if(Test-Path -LiteralPath $bootstrapPath){Remove-Item -LiteralPath $bootstrapPath -Force -ErrorAction Stop}
-  Write-SetupLog ("PostgreSQL is ready on local port {0}; protected application connection saved." -f $port)
- } finally {
-  if($null -eq $oldPgPassword){Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue}else{$env:PGPASSWORD=$oldPgPassword}
-  if($tempRoot -and (Test-Path -LiteralPath $tempRoot)){Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue}
-  $superPassword=$null;$appPassword=$null
- }
+ Write-SetupLog "Portable PostgreSQL setup and protected connection verification completed."
 }
 
 try {
@@ -330,8 +61,8 @@ foreach($relative in @("Server\GameNet.Accounts.Server.exe","Admin\GameNet.Accou
 $inspectorExe=Join-Path $InstallRoot "LauncherInspector\GameNet.Accounts.LauncherInspector.exe"
 if(-not(Test-Path -LiteralPath $inspectorExe -PathType Leaf)){throw "Launcher Inspector is missing from its packaged destination: $inspectorExe"}
 if((Get-Item -LiteralPath $inspectorExe).Length -le 0){throw "Launcher Inspector executable is empty: $inspectorExe"}
-Install-Database $PostgreSqlInstallerPath
-if (Test-Path -LiteralPath $PostgreSqlInstallerPath) { Remove-Item -LiteralPath $PostgreSqlInstallerPath -Force }
+Install-Database $PostgreSqlArchivePath $PostgreSqlSha256Path
+if (Test-Path -LiteralPath $PostgreSqlArchivePath) { Remove-Item -LiteralPath $PostgreSqlArchivePath -Force }
 if (Test-Path -LiteralPath $PostgreSqlSha256Path) { Remove-Item -LiteralPath $PostgreSqlSha256Path -Force }
 $installer=Join-Path $PSScriptRoot "install.ps1";$tls=Join-Path $PSScriptRoot "setup-lan-certificate.ps1"
 if(-not(Test-Path -LiteralPath $installer)-or-not(Test-Path -LiteralPath $tls)){throw "An internal setup script is missing."}
