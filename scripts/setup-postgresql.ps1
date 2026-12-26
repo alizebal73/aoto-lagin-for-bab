@@ -137,7 +137,7 @@ function Get-ServicePgCtlPath([string]$CommandLine) {
 function Find-GameNetPostgreSqlService {
     $expected = [IO.Path]::GetFullPath($DataDirectory).TrimEnd("\")
     $services = @(Get-CimInstance -ClassName Win32_Service -ErrorAction Stop)
-    $matches = New-Object 'System.Collections.Generic.List[object]'
+    $serviceMatches = New-Object 'System.Collections.Generic.List[object]'
     foreach ($item in $services) {
         if ([string]$item.PathName -notmatch '(?i)pg_ctl\.exe') { continue }
         $serviceData = Get-ServiceDataDirectory -CommandLine ([string]$item.PathName)
@@ -149,15 +149,15 @@ function Find-GameNetPostgreSqlService {
             continue
         }
         if ([string]::Equals($actual, $expected, [StringComparison]::OrdinalIgnoreCase)) {
-            $matches.Add($item)
+            $serviceMatches.Add($item)
         }
     }
-    if ($matches.Count -gt 1) {
+    if ($serviceMatches.Count -gt 1) {
         throw ("Multiple PostgreSQL services point to GameNet's data directory: " +
-            (($matches | ForEach-Object { $_.Name }) -join ", "))
+            (($serviceMatches | ForEach-Object { $_.Name }) -join ", "))
     }
-    if ($matches.Count -eq 1) {
-        return $matches[0]
+    if ($serviceMatches.Count -eq 1) {
+        return $serviceMatches[0]
     }
     return $null
 }
