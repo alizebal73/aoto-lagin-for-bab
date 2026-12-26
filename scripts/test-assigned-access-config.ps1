@@ -50,7 +50,20 @@ try {
         throw "Kiosk recovery preflight did not report the expected 15-minute automatic rollback and administrator confirmation."
     }
 
-    Write-Host "Assigned Access XML generation, preflight and recovery-plan validation passed; no Windows policy was applied." -ForegroundColor Green
+    & $applyScript -Action TestRecovery -RecoveryTimeoutMinutes 5
+
+    $invalidTimeoutRejected = $false
+    try {
+        & $applyScript -Action TestRecovery -RecoveryTimeoutMinutes 4
+    }
+    catch {
+        $invalidTimeoutRejected = $true
+    }
+    if (-not $invalidTimeoutRejected) {
+        throw "The recovery timer accepted a value below the safe minimum."
+    }
+
+    Write-Host "Assigned Access XML, preflight, safe timer bounds and SYSTEM recovery-task registration passed; no Windows policy was applied." -ForegroundColor Green
 }
 finally {
     if (Test-Path -LiteralPath $outputPath) {
