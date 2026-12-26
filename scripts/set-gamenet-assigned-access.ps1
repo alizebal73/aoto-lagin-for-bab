@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("Apply", "Confirm", "Rollback")]
+    [ValidateSet("Apply", "Confirm", "Rollback", "TestRecovery")]
     [string]$Action,
     [string]$XmlPath,
     [string]$CustomerAccount,
@@ -214,15 +214,21 @@ function Enter-RecoveryLock {
 }
 
 function Unregister-AutoRollbackTask {
-    $task = Get-ScheduledTask -TaskName $autoRollbackTaskName -ErrorAction SilentlyContinue
+    param([string]$TaskName)
+    if ([string]::IsNullOrWhiteSpace($TaskName)) { $TaskName = $autoRollbackTaskName }
+    $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     if ($null -ne $task) {
-        Unregister-ScheduledTask -TaskName $autoRollbackTaskName -Confirm:$false -ErrorAction Stop
+        Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction Stop
     }
 }
 
 function Register-AutoRollbackTask {
-    param([ValidateRange(5, 60)][int]$Minutes)
-    if (Get-ScheduledTask -TaskName $autoRollbackTaskName -ErrorAction SilentlyContinue) {
+    param(
+        [ValidateRange(5, 60)][int]$Minutes,
+        [string]$TaskName
+    )
+    if ([string]::IsNullOrWhiteSpace($TaskName)) { $TaskName = $autoRollbackTaskName }
+    if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
         throw "A previous GameNet Kiosk recovery task still exists. Review Task Scheduler before applying Kiosk again."
     }
     $scriptPath = (Resolve-Path -LiteralPath $PSCommandPath).Path
@@ -234,8 +240,8 @@ function Register-AutoRollbackTask {
     $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes($Minutes)
     $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-    Register-ScheduledTask -TaskName $autoRollbackTaskName -Action $taskAction -Trigger $trigger -Principal $principal -Settings $settings -Description "Restore the previous Assigned Access policy unless a GameNet administrator confirms the kiosk test." -Force | Out-Null
-    if (-not (Get-ScheduledTask -TaskName $autoRollbackTaskName -ErrorAction SilentlyContinue)) {
+    Register-ScheduledTask -TaskName $TaskName -Action $taskAction -Trigger $trigger -Principal $principal -Settings $settings -Description "Restore the previous Assigned Access policy unless a GameNet administrator confirms the kiosk test." -Force | Out-Null
+    if (-not (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)) {
         throw "The automatic Kiosk recovery task could not be verified."
     }
 }
@@ -327,6 +333,31 @@ if ($RunAsSystem) {
 Assert-Administrator
 $osStatus = Test-SupportedWindows
 
+if ($Action -eq "TestRecovery") {
+    $testTaskName = "GameNet-AssignedAccess-RecoveryTest-" + $PID + "-" + [Guid]::NewGuid().ToString("N")
+    try {
+        Register-AutoRollbackTask -Minutes $RecoveryTimeoutMinutes -TaskName $testTaskName
+        $testTask = Get-ScheduledTask -TaskName $testTaskName -ErrorAction Stop
+        $taskArguments = [string]$testTask.Actions[0].Arguments
+        $systemPrincipal = [string]$testTask.Principal.UserId
+        if (($systemPrincipal -notmatch "(?i)SYSTEM$|S-1-5-18$") -or
+            -not $testTask.Settings.StartWhenAvailable -or
+            $taskArguments -notmatch "-Action Rollback" -or
+            $taskArguments -notmatch "-AutoRollback") {
+            throw "The scheduled recovery task does not have the expected SYSTEM principal, rollback action or StartWhenAvailable setting."
+        }
+        Write-Host "Scheduled recovery task registration passed; no Assigned Access policy was changed." -ForegroundColor Green
+    }
+    finally {
+        $testTask = Get-ScheduledTask -TaskName $testTaskName -ErrorAction SilentlyContinue
+        if ($null -ne $testTask -and $testTask.State -eq "Running") {
+            Stop-ScheduledTask -TaskName $testTaskName -ErrorAction SilentlyContinue
+        }
+        Unregister-AutoRollbackTask -TaskName $testTaskName
+    }
+    return
+}
+
 if ($Action -eq "Confirm") {
     if (-not $ConfirmKioskTestPassed) {
         throw "Confirm requires -ConfirmKioskTestPassed. Only confirm after signing in as GameNetPlayer, testing the allowed apps, and returning to the administrator account."
@@ -403,7 +434,7 @@ if ($Action -eq "Apply") {
     }
     if (Test-Path -LiteralPath $confirmedPath) { Remove-Item -LiteralPath $confirmedPath -Force }
     Copy-Item -LiteralPath $XmlPath -Destination $xmlStatePath -Force
-    Register-AutoRollbackTask -Minutes $RecoveryTimeoutMinutes
+    Register-AutoRollbackTask -Minutes $RecoveryTimeoutMinutes -TaskName $autoRollbackTaskName
 }
 elseif ($ValidateOnly) {
     throw "-ValidateOnly is supported only with -Action Apply."
