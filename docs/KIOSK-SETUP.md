@@ -88,6 +88,6 @@ The normal GameNet uninstaller refuses to remove the Client role while the activ
 
 - Assigned Access is supported on supported Windows Pro, Enterprise, Education and IoT Enterprise editions. GameNet currently uses the same Assigned Access path on Pro and Enterprise; it does not switch the Windows shell to Shell Launcher.
 - The policy is account-specific. The separate administrator account remains outside the restricted customer session.
-- The CI test validates XML generation, preflight and the recovery plan. It does not apply the policy on a GitHub runner.
+- The CI test validates XML generation and preflight, checks timer limits, and creates/verifies/removes a real SYSTEM scheduled recovery task. It does not apply an Assigned Access policy on a GitHub runner.
 - Steam/Epic/Zula child processes, anti-cheat updaters and patchers must still be verified on a real customer PC before adding them to the allow-list.
 - Test on one spare PC before deploying to customer stations.
