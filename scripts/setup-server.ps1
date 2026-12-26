@@ -108,13 +108,57 @@ function Test-PortFree([int]$Port) {
  catch {return $false}
  finally {if($null -ne $listener){$listener.Stop()}}
 }
+
+function Get-PostgreSqlServiceForDataDirectory([string]$DataDirectory) {
+ $expectedDataDirectory=[IO.Path]::GetFullPath($DataDirectory).TrimEnd('\')
+ try {
+  $windowsServices=@(Get-CimInstance -ClassName Win32_Service -ErrorAction Stop)
+ } catch {
+  $windowsServices=@(Get-WmiObject -Class Win32_Service -ErrorAction Stop)
+ }
+ $serviceCandidates=@($windowsServices|Where-Object {
+  $_.Name -match '(?i)(postgresql.*17|gamenetpostgresql17)' -or
+  $_.PathName -match '(?i)\\PostgreSQL\\17\\bin\\'
+ })
+ $matchedServices=New-Object 'System.Collections.Generic.List[object]'
+ foreach($candidate in $serviceCandidates) {
+  $dataMatch=[regex]::Match([string]$candidate.PathName,'(?i)(?:^|\s)-D\s+(?:"([^"]+)"|(\S+))')
+  if(-not $dataMatch.Success){continue}
+  $candidateDataDirectory=$dataMatch.Groups[1].Value
+  if([string]::IsNullOrWhiteSpace($candidateDataDirectory)){$candidateDataDirectory=$dataMatch.Groups[2].Value}
+  try {
+   $actualDataDirectory=[IO.Path]::GetFullPath($candidateDataDirectory).TrimEnd('\')
+  } catch {
+   continue
+  }
+  if(-not [string]::Equals($actualDataDirectory,$expectedDataDirectory,[StringComparison]::OrdinalIgnoreCase)){continue}
+  $controller=Get-Service -Name $candidate.Name -ErrorAction SilentlyContinue
+  if($null -ne $controller){$matchedServices.Add($controller)}
+ }
+ if($matchedServices.Count -gt 1) {
+  throw ("More than one PostgreSQL 17 service points to GameNet's data directory '{0}'. Setup stopped because the database service is ambiguous: {1}" -f $expectedDataDirectory,(($matchedServices|ForEach-Object{$_.Name}) -join ', '))
+ }
+ if($matchedServices.Count -eq 1) {
+  $matched=$matchedServices[0]
+  Write-SetupLog ("Matched PostgreSQL service '{0}' to GameNet data directory '{1}'." -f $matched.Name,$expectedDataDirectory)
+  return $matched
+ }
+ if($serviceCandidates.Count -gt 0) {
+  $details=($serviceCandidates|ForEach-Object{"{0}: {1}" -f $_.Name,$_.PathName}) -join " | "
+  throw ("A PostgreSQL 17 service already exists, but it does not use GameNet's dedicated data directory '{0}'. Setup was stopped to avoid reusing or upgrading an unrelated PostgreSQL instance. Existing service details: {1}" -f $expectedDataDirectory,$details)
+ }
+ return $null
+}
+
 function Install-Database([string]$InstallerPath) {
  $secret=Join-Path $env:ProgramData "GameNet\Secrets\postgres.connection.dpapi"
  $bootstrapPath=Join-Path $env:ProgramData "GameNet\Secrets\postgres.bootstrap.dpapi"
  $pgPrefix=Join-Path $env:ProgramFiles "PostgreSQL\17"
  $pgData=Join-Path $env:ProgramData "GameNet\PostgreSQL17\data"
  $pgConfig=Join-Path $pgData "postgresql.conf"
- $service=Get-Service -Name "GameNetPostgreSQL17" -ErrorAction SilentlyContinue
+ $service=Get-PostgreSqlServiceForDataDirectory -DataDirectory $pgData
+ $serviceName="GameNetPostgreSQL17"
+ if($null -ne $service){$serviceName=$service.Name}
  $oldPgPassword=$env:PGPASSWORD
  $superPassword=$null
  $appPassword=New-RandomPassword
@@ -122,10 +166,10 @@ function Install-Database([string]$InstallerPath) {
  $port=5432
 
  if(Test-Path -LiteralPath $secret -PathType Leaf) {
-  if($null -eq $service){throw "The protected database connection exists, but GameNet PostgreSQL service is missing. Database files and secrets were preserved."}
+  if($null -eq $service){throw "The protected database connection exists, but the PostgreSQL service for GameNet's data directory is missing. Database files and secrets were preserved."}
   if($service.Status -ne "Running"){
-   Start-Service -Name "GameNetPostgreSQL17" -ErrorAction Stop
-   $service=Get-Service -Name "GameNetPostgreSQL17"
+   Start-Service -Name $serviceName -ErrorAction Stop
+   $service=Get-Service -Name $serviceName
    $service.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Running,[TimeSpan]::FromSeconds(60))
   }
   if(Test-Path -LiteralPath $bootstrapPath){Remove-Item -LiteralPath $bootstrapPath -Force -ErrorAction Stop}
@@ -135,7 +179,7 @@ function Install-Database([string]$InstallerPath) {
 
  if($null -ne $service) {
   if(-not(Test-Path -LiteralPath $bootstrapPath -PathType Leaf)){
-   throw "GameNet PostgreSQL service exists, but its protected connection and recovery secret are missing. Database files were preserved; automatic reinitialization is blocked."
+   throw ("PostgreSQL service '{0}' already uses GameNet's data directory, but its protected connection and recovery secret are missing. Database files were preserved; automatic reinitialization is blocked." -f $serviceName)
   }
   $superPassword=Read-DpapiBootstrap -Path $bootstrapPath
   if(-not(Test-Path -LiteralPath $pgConfig -PathType Leaf)){throw "PostgreSQL service exists but its configuration file is missing: $pgConfig"}
@@ -143,11 +187,11 @@ function Install-Database([string]$InstallerPath) {
   if($null -ne $portLine -and $portLine.Matches.Count -gt 0){$port=[int]$portLine.Matches[0].Groups[1].Value}
   if($port -lt 1024 -or $port -gt 65535){throw "PostgreSQL configuration contains an invalid port."}
   if($service.Status -ne "Running"){
-   Start-Service -Name "GameNetPostgreSQL17" -ErrorAction Stop
-   $service=Get-Service -Name "GameNetPostgreSQL17"
+   Start-Service -Name $serviceName -ErrorAction Stop
+   $service=Get-Service -Name $serviceName
    $service.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Running,[TimeSpan]::FromSeconds(60))
   }
-  Write-SetupLog ("Resuming interrupted PostgreSQL initialization on local port {0}." -f $port)
+  Write-SetupLog ("Resuming interrupted PostgreSQL initialization with service '{0}' on local port {1}." -f $serviceName,$port)
  }
  else {
   if(Test-Path -LiteralPath (Join-Path $pgData "PG_VERSION") -PathType Leaf) {
@@ -195,17 +239,26 @@ function Install-Database([string]$InstallerPath) {
    "create_shortcuts=0"
   )
   [IO.File]::WriteAllLines($optionsPath,$options,(New-Object Text.UTF8Encoding($false)))
-  $installerArgs='--mode unattended --unattendedmodeui minimal --optionfile "'+$optionsPath+'"'
+  $installerTrace=Join-Path $tempRoot "postgresql-installer.log"
+  $installerArgs='--mode unattended --unattendedmodeui minimal --optionfile "'+$optionsPath+'" --servicename "GameNetPostgreSQL17" --debugtrace "'+$installerTrace+'"'
   $proc=Start-Process -FilePath $InstallerPath -ArgumentList $installerArgs -Wait -PassThru -WindowStyle Hidden
-  if($proc.ExitCode -ne 0){throw "PostgreSQL installation failed with exit code $($proc.ExitCode)."}
+  if($proc.ExitCode -ne 0){
+   $traceTail=""
+   if(Test-Path -LiteralPath $installerTrace){$traceTail=(Get-Content -LiteralPath $installerTrace -Tail 25 -ErrorAction SilentlyContinue) -join " "}
+   throw ("PostgreSQL installation failed with exit code {0}. Installer trace: {1}" -f $proc.ExitCode,$traceTail)
+  }
 
   $service=$null
   for($i=0;$i -lt 60;$i++){
-   $service=Get-Service -Name "GameNetPostgreSQL17" -ErrorAction SilentlyContinue
+   $service=Get-PostgreSqlServiceForDataDirectory -DataDirectory $pgData
    if($null -ne $service -and $service.Status -eq "Running"){break}
    Start-Sleep -Seconds 2
   }
-  if($null -eq $service -or $service.Status -ne "Running"){throw "PostgreSQL service did not start."}
+  if($null -eq $service -or $service.Status -ne "Running"){
+   throw ("PostgreSQL installer finished, but no Running service was found for GameNet data directory '{0}'. Expected service name: GameNetPostgreSQL17. See installer trace: {1}" -f $pgData,$installerTrace)
+  }
+  $serviceName=$service.Name
+  Write-SetupLog ("PostgreSQL service '{0}' is Running for GameNet data directory '{1}'." -f $serviceName,$pgData)
 
   if(-not(Test-Path -LiteralPath $pgConfig -PathType Leaf)){throw "PostgreSQL configuration file was not created."}
   $configText=[IO.File]::ReadAllText($pgConfig)
@@ -215,8 +268,8 @@ function Install-Database([string]$InstallerPath) {
    $configText += [Environment]::NewLine + "listen_addresses = 'localhost'" + [Environment]::NewLine
   }
   [IO.File]::WriteAllText($pgConfig,$configText,(New-Object Text.UTF8Encoding($false)))
-  Restart-Service -Name "GameNetPostgreSQL17" -Force
-  $service=Get-Service -Name "GameNetPostgreSQL17"
+  Restart-Service -Name $serviceName -Force
+  $service=Get-Service -Name $serviceName
   $service.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Running,[TimeSpan]::FromSeconds(60))
  }
 
