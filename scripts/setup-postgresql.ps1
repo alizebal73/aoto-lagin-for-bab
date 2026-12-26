@@ -177,6 +177,44 @@ function Ensure-VisualCppRuntime {
     Write-PgLog ("Microsoft Visual C++ x64 runtime is ready: {0}." -f $verifiedVersion)
 }
 
+function Get-ServiceAccountSid([string]$AccountName) {
+    $normalized = ([string]$AccountName).Trim()
+    switch ($normalized.ToUpperInvariant()) {
+        "LOCALSYSTEM" { return "S-1-5-18" }
+        "NT AUTHORITY\SYSTEM" { return "S-1-5-18" }
+        ".\LOCALSYSTEM" { return "S-1-5-18" }
+        "NETWORK SERVICE" { return "S-1-5-20" }
+        "NT AUTHORITY\NETWORKSERVICE" { return "S-1-5-20" }
+        "LOCALSERVICE" { return "S-1-5-19" }
+        "NT AUTHORITY\LOCALSERVICE" { return "S-1-5-19" }
+    }
+    try {
+        $account = New-Object Security.Principal.NTAccount($normalized)
+        return $account.Translate([Security.Principal.SecurityIdentifier]).Value
+    }
+    catch {
+        throw ("Could not resolve the PostgreSQL Windows service account '{0}' to a SID: {1}" -f
+            $normalized,$_.Exception.Message)
+    }
+}
+
+function Grant-ServiceAccountDirectoryAccess([string]$Path, [string]$AccountSid) {
+    if ([string]::IsNullOrWhiteSpace($AccountSid) -or $AccountSid -eq "S-1-5-18") {
+        return
+    }
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
+        throw ("Cannot grant PostgreSQL service access because its data/log directory is missing: {0}" -f $Path)
+    }
+    $grant = ("*{0}:(OI)(CI)(F)" -f $AccountSid)
+    $output = & icacls.exe $Path /grant $grant /T /C 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw ("Could not grant PostgreSQL service SID {0} access to '{1}': {2}" -f
+            $AccountSid,$Path,(($output | ForEach-Object { "$_" }) -join " "))
+    }
+    Write-PgLog ("Granted PostgreSQL service SID {0} full control on '{1}' and its contents." -f
+        $AccountSid,$Path)
+}
+
 function Get-ServiceDataDirectory([string]$CommandLine) {
     $match = [regex]::Match($CommandLine, '(?i)(?:^|\s)-D\s+(?:"([^"]+)"|(\S+))')
     if (-not $match.Success) { return $null }
@@ -465,10 +503,17 @@ try {
     $configPath = Join-Path $dataFull "postgresql.conf"
 
     $script:PgService = Find-GameNetPostgreSqlService
+    $script:PgServiceAccountSid = $null
     if ($null -ne $script:PgService) {
         $ServiceName = [string]$script:PgService.Name
         $script:PgBin = Get-PgBinFromService $script:PgService
-        Write-PgLog ("Adopting existing PostgreSQL service '{0}' because it points to GameNet's exact data directory." -f $ServiceName)
+        $script:PgServiceAccountSid = Get-ServiceAccountSid -AccountName ([string]$script:PgService.StartName)
+        if ($script:PgServiceAccountSid -ne "S-1-5-18" -and
+            (Test-Path -LiteralPath $dataFull -PathType Container)) {
+            Grant-ServiceAccountDirectoryAccess -Path $dataFull -AccountSid $script:PgServiceAccountSid
+        }
+        Write-PgLog ("Adopting existing PostgreSQL service '{0}' using account '{1}' (SID {2}) because it points to GameNet's exact data directory." -f
+            $ServiceName,$script:PgService.StartName,$script:PgServiceAccountSid)
     }
     else {
         $reserved = Get-CimInstance -ClassName Win32_Service -Filter ("Name='{0}'" -f $ServiceName.Replace("'","''")) -ErrorAction SilentlyContinue
@@ -606,8 +651,8 @@ try {
         [IO.File]::WriteAllText($configPath, $newConfigText, (New-Object Text.UTF8Encoding($false)))
     }
     $postgresServiceIdentity = $null
-    if ($null -ne $script:PgService) {
-        $postgresServiceIdentity = [string]$script:PgService.StartName
+    if ($null -ne $script:PgService -and $script:PgServiceAccountSid -ne "S-1-5-18") {
+        $postgresServiceIdentity = "*" + $script:PgServiceAccountSid
     }
     Set-PrivateDirectory (Join-Path $dataFull "log") $postgresServiceIdentity
     if ($configChanged -and $null -ne $script:PgService) {
@@ -625,6 +670,21 @@ try {
             throw ("pg_ctl register failed (exit {0}): {1}" -f $registerExit, (($registerOutput | ForEach-Object { "$_" }) -join " "))
         }
         Write-PgLog ("Registered dedicated Windows service '{0}'." -f $ServiceName)
+        $registeredService = Get-CimInstance -ClassName Win32_Service -Filter ("Name='{0}'" -f $ServiceName.Replace("'","''")) -ErrorAction SilentlyContinue
+        if ($null -eq $registeredService) {
+            throw ("PostgreSQL service '{0}' was registered but cannot be found in Windows service inventory." -f $ServiceName)
+        }
+        $script:PgServiceAccountSid = Get-ServiceAccountSid -AccountName ([string]$registeredService.StartName)
+        Grant-ServiceAccountDirectoryAccess -Path $dataFull -AccountSid $script:PgServiceAccountSid
+        $registeredLogDirectory = Join-Path $dataFull "log"
+        if ($script:PgServiceAccountSid -eq "S-1-5-18") {
+            Set-PrivateDirectory $registeredLogDirectory
+        }
+        else {
+            Set-PrivateDirectory $registeredLogDirectory ("*" + $script:PgServiceAccountSid)
+        }
+        Write-PgLog ("PostgreSQL service '{0}' runs as '{1}' (SID {2}). Data and log permissions were verified." -f
+            $ServiceName,$registeredService.StartName,$script:PgServiceAccountSid)
     }
 
     if ($connectionExists) {
