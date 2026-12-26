@@ -1,0 +1,96 @@
+name: Windows Build, Test and Publish
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-publish:
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Show toolchain
+        shell: pwsh
+        run: |
+          dotnet --info
+          $sdk = dotnet --version
+          if (-not $sdk.StartsWith("10.")) {
+            throw "Expected .NET 10 SDK; found $sdk"
+          }
+
+      - name: Validate Windows PowerShell 5.1 syntax
+        shell: powershell
+        run: .\scripts\test-powershell-syntax.ps1
+
+      - name: Test PostgreSQL service discovery and isolation
+        shell: powershell
+        run: .\scripts\test-postgresql-service-detection.ps1
+
+      - name: Test installer service preflight when previous service is absent
+        shell: powershell
+        run: .\scripts\test-installer-service-stop.ps1
+
+      - name: Test installer copy, shortcuts, rollback and uninstall
+        shell: powershell
+        run: .\scripts\test-installer-layout.ps1
+
+      - name: Test Assigned Access XML generator
+        shell: powershell
+        run: .\scripts\test-assigned-access-config.ps1
+
+      - name: Restore, build, test and self-contained publish
+        shell: pwsh
+        run: .\scripts\publish.ps1
+
+      - name: Cache installer dependencies
+        uses: actions/cache@v4
+        with:
+          path: artifacts/dependencies
+          key: gamenet-installer-deps-${{ runner.os }}-postgresql-17.12-4-binaries-vcredist-14.44-inno-7.1.1
+
+      - name: Build one offline Setup.exe
+        shell: pwsh
+        run: .\scripts\prepare-installer.ps1
+
+
+      - name: Test portable PostgreSQL install, service startup and repair
+        shell: powershell
+        run: .\scripts\test-postgresql-portable.ps1
+
+      - name: Upload single offline installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameNet-Accounts-Setup
+          path: artifacts/installer/GameNet-Accounts-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
+
+
+      - name: Upload Windows x64 offline build
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameNet-Windows-x64
+          path: artifacts/publish/
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>GameNet.Accounts.Contracts</RootNamespace>
+    <AssemblyName>GameNet.Accounts.Contracts</AssemblyName>
+  </PropertyGroup>
+</Project>

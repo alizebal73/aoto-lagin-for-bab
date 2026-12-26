@@ -1,0 +1,39 @@
+<Window x:Class="GameNet.Accounts.Client.EnrollmentWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ثبت کامپیوتر در گیم‌نت"
+        Width="520" Height="500" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="#101725" Foreground="#F3F6FC"
+        FlowDirection="RightToLeft" FontFamily="Segoe UI">
+    <Grid Margin="28">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Grid.Row="0" Margin="0,0,0,20">
+            <TextBlock Text="ثبت این کامپیوتر" FontSize="25" FontWeight="SemiBold"/>
+            <TextBlock Text="کد ثبت را از مدیر گیم‌نت دریافت کن. کد فقط برای یک کامپیوتر و یک‌بار قابل استفاده است."
+                       Foreground="#A8B6CA" TextWrapping="Wrap" Margin="0,8,0,0"/>
+        </StackPanel>
+        <TextBlock Grid.Row="1" Text="شماره کیس" Foreground="#D9E1F0" Margin="0,0,0,6"/>
+        <TextBox x:Name="StationCodeBox" Grid.Row="2" Height="42" Padding="10"
+                 Background="#26364D" Foreground="White" BorderThickness="0" FontSize="15"/>
+        <TextBlock Grid.Row="3" Text="کد ثبت یک‌بارمصرف مدیر" Foreground="#D9E1F0" Margin="0,14,0,6"/>
+        <PasswordBox x:Name="EnrollmentTokenBox" Grid.Row="4" Height="42" Padding="10"
+                     Background="#26364D" Foreground="White" BorderThickness="0"
+                     FontSize="15" VerticalAlignment="Top"/>
+        <StackPanel Grid.Row="5">
+            <TextBlock x:Name="StatusText" Foreground="#E3AE62" TextWrapping="Wrap" Margin="0,14,0,12"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                <Button x:Name="EnrollButton" Content="ثبت کامپیوتر" Click="Enroll_Click"
+                        Background="#5268A8" MinWidth="130"/>
+                <Button Content="بستن" Click="Cancel_Click" MinWidth="100"/>
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</Window>
