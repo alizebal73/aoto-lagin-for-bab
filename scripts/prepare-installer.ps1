@@ -76,7 +76,7 @@ if($null -eq $compiler){
 if($null -eq $compiler){throw "Inno Setup compiler not found."}
 $iss=Join-Path $root "installer\GameNet.iss"
 Write-Host ("Compiling single offline installer with: {0}" -f $compiler.FullName)
-$compilerArgs=@("/DSourceRoot=$root","/DPublishRoot=$publish","/DPostgreSqlInstallerPath=$pgPath","/DPostgreSqlChecksumPath=$pgChecksumPath","/DOutputRoot=$out",$iss)
+$compilerArgs=@("/DSourceRoot=$root","/DPublishRoot=$publish","/DPostgreSqlArchivePath=$pgPath","/DPostgreSqlChecksumPath=$pgChecksumPath","/DOutputRoot=$out",$iss)
 & $compiler.FullName @compilerArgs
 if($LASTEXITCODE -ne 0){throw "Inno Setup compilation failed with exit code $LASTEXITCODE."}
 $setup=Join-Path $out "GameNet-Accounts-Setup.exe"

@@ -178,8 +178,12 @@ function Get-PgBinFromService($Service) {
 
 function Get-PortFromConfig([string]$ConfigPath) {
     if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) { return 5432 }
-    $line = Select-String -LiteralPath $ConfigPath -Pattern '^\s*#?\s*port\s*=\s*(\d+)' |
+    $line = Select-String -LiteralPath $ConfigPath -Pattern '^\s*port\s*=\s*(\d+)' |
         Select-Object -First 1
+    if ($null -eq $line -or $line.Matches.Count -eq 0) {
+        $line = Select-String -LiteralPath $ConfigPath -Pattern '^\s*#\s*port\s*=\s*(\d+)' |
+            Select-Object -First 1
+    }
     if ($null -eq $line -or $line.Matches.Count -eq 0) { return 5432 }
     return [int]$line.Matches[0].Groups[1].Value
 }
@@ -207,11 +211,9 @@ function Get-FreePort {
 }
 
 function Set-PostgreSqlConfigValue([string]$ConfigText, [string]$Name, [string]$Value) {
-    $pattern = "(?m)^\s*#?\s*" + [regex]::Escape($Name) + "\s*=.*$"
-    if ([regex]::IsMatch($ConfigText, $pattern)) {
-        return [regex]::Replace($ConfigText, $pattern, ($Name + " = " + $Value))
-    }
-    return $ConfigText.TrimEnd() + [Environment]::NewLine + $Name + " = " + $Value + [Environment]::NewLine
+    $pattern = "(?m)^\s*#?\s*" + [regex]::Escape($Name) + "\s*=.*(?:\r?\n|$)"
+    $clean = [regex]::Replace($ConfigText, $pattern, "")
+    return $clean.TrimEnd() + [Environment]::NewLine + $Name + " = " + $Value + [Environment]::NewLine
 }
 
 function Find-PortablePgBin {
@@ -497,10 +499,18 @@ try {
     $newConfigText = Set-PostgreSqlConfigValue $newConfigText "logging_collector" "on"
     $newConfigText = Set-PostgreSqlConfigValue $newConfigText "log_directory" "'log'"
     $newConfigText = Set-PostgreSqlConfigValue $newConfigText "log_filename" "'postgresql-%Y-%m-%d_%H%M%S.log'"
-    if ($newConfigText -ne $configText) {
+    $configChanged = ($newConfigText -ne $configText)
+    if ($configChanged) {
         [IO.File]::WriteAllText($configPath, $newConfigText, (New-Object Text.UTF8Encoding($false)))
     }
     Set-PrivateDirectory (Join-Path $dataFull "log")
+    if ($configChanged -and $null -ne $script:PgService) {
+        $currentService = Get-Service -Name $ServiceName -ErrorAction Stop
+        if ($currentService.Status -eq "Running") {
+            Restart-Service -Name $ServiceName -Force -ErrorAction Stop
+            Write-PgLog ("Restarted PostgreSQL service '{0}' to apply the local-only configuration." -f $ServiceName)
+        }
+    }
 
     if ($null -eq $script:PgService) {
         $registerOutput = & $pgCtl register -N $ServiceName -D $dataFull -S auto -o ("-p {0} -h 127.0.0.1" -f $script:PgPort) 2>&1
